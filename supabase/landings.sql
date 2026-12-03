@@ -86,25 +86,29 @@ create policy p_preins_staff_upd on academias.preinscripciones for update to aut
   with check (academia_id = (select academias.mi_academia()));
 
 -- ---------------------------------------------------------------------
--- SEED piloto: Tales Academy (landing en borrador con sus sedes reales;
--- revisar textos/colores en la tabla y cambiar estado a 'publicado')
+-- SEED piloto: Tales Academy (landing en borrador; revisar textos/colores
+-- en la tabla y cambiar estado a 'publicado')
+-- La academia (empresa) es Vom Sport; la marca pública es Tales Academy y
+-- sus sedes son "Tales Academy San Miguel" / "Tales Academy Surco": el
+-- landing muestra solo "San Miguel" / "Surco" (sin el prefijo repetido).
 -- ---------------------------------------------------------------------
 -- La tabla academias no guarda redes sociales: quedan null y se editan en landings.
 -- El WhatsApp arranca con el teléfono corporativo; logo y colores sí vienen de la academia.
 insert into academias.landings (academia_id, slug, estado, nombre, lema, descripcion,
     logo_url, color_primario, color_secundario, whatsapp, sedes_pub)
-select a.id, 'talesacademy', 'borrador', a.nombre_academia,
+select a.id, 'talesacademy', 'borrador', 'Tales Academy',
   'Formamos jugadores, formamos personas',
   'Academia de fútbol formativo con metodología profesional, categorías desde los 4 años y sedes en toda la ciudad. Ven a tu clase de prueba.',
   a.logo_url, coalesce(a.color_primario, '#d9232e'), coalesce(a.color_secundario, '#18324f'), a.telefono,
   coalesce((select jsonb_agg(jsonb_build_object(
-      'nombre', s.nombre_sede,
+      'nombre', coalesce(nullif(trim(regexp_replace(s.nombre_sede, 'tales\s*academy', '', 'gi')), ''), s.nombre_sede),
       'direccion', trim(coalesce(s.direccion_linea1, '') || ' ' || coalesce(s.ciudad, '')),
       -- sedes.dias_clase es un calendario (array de fechas), no un texto de horarios:
       -- el horario legible se edita despues en landings.sedes_pub
       'horarios', 'Consulta los horarios por WhatsApp',
       'maps_url', s.google_maps_url))
-    from academias.sedes s where s.academia_id = a.id and s.activo), '[]'::jsonb)
+    from academias.sedes s
+    where s.academia_id = a.id and s.activo and s.nombre_sede ilike '%tales%'), '[]'::jsonb)
 from academias.academias a
-where a.nombre_academia ilike '%tales%'
+where a.nombre_academia ilike '%vo%sport%'
 on conflict (slug) do nothing;

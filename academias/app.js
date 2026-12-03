@@ -6245,7 +6245,11 @@ window.preinsConvertir = async (pid) => {
   // con menos, la primera es el nombre y el resto apellidos
   const partes = String(p.nino_nombre || '').trim().split(/\s+/);
   const corte = partes.length >= 4 ? partes.length - 2 : 1;
-  const sd = DB.sedes.find((s) => s.activo && (s.nombre_sede || '').trim().toLowerCase() === (p.sede || '').trim().toLowerCase());
+  // La sede del landing puede ser el nombre corto ("San Miguel") de una sede
+  // larga ("Tales Academy San Miguel"): exacto primero, contención después
+  const snorm = (x) => String(x || '').trim().toLowerCase();
+  const sd = DB.sedes.find((s) => s.activo && snorm(s.nombre_sede) === snorm(p.sede))
+    || (p.sede && DB.sedes.find((s) => s.activo && (snorm(s.nombre_sede).includes(snorm(p.sede)) || snorm(p.sede).includes(snorm(s.nombre_sede)))));
   const t = { id: uid('tu'), dni_tutor: p.padre_dni || null, telefono_celular: p.telefono || '',
     nombres: p.padre_nombre || null, email_tutor: p.email || null, perfil_reclamado: !!p.email };
   DB.tutores.push(t);
