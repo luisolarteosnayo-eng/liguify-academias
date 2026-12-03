@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Academia · Liguify</title>
+<meta name="description" content="Preinscribe a tu hijo(a) en la academia. Sedes, horarios y clase de prueba.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* Una sola plantilla para todas las academias: los colores llegan de la BD
+   como variables (--c1 primario, --c2 secundario) */
+:root{ --c1:#d9232e; --c2:#18324f; --bg:#f7f8fa; --fg:#1c2433; --muted:#5d6b80; --line:#dde3ec; }
+*{ box-sizing:border-box; margin:0; }
+body{ background:var(--bg); color:var(--fg); font-family:Inter,system-ui,sans-serif; line-height:1.55; }
+h1,h2,h3{ font-family:"Space Grotesk",Inter,sans-serif; line-height:1.15; }
+img{ max-width:100%; display:block; }
+.wrap{ max-width:960px; margin:0 auto; padding:0 16px; }
+.topbar{ background:#fff; border-bottom:1px solid var(--line); position:sticky; top:0; z-index:20; }
+.topbar .wrap{ display:flex; align-items:center; gap:12px; padding:10px 16px; }
+.logo{ width:44px; height:44px; border-radius:10px; object-fit:cover; background:var(--c2); }
+.logo-fallback{ width:44px; height:44px; border-radius:10px; background:var(--c1); color:#fff; display:grid; place-items:center; font-family:"Space Grotesk",sans-serif; font-weight:700; font-size:20px; }
+.topbar b{ font-family:"Space Grotesk",sans-serif; font-size:17px; }
+.cta{ margin-left:auto; background:var(--c1); color:#fff; border:0; border-radius:10px; padding:10px 18px; font-weight:600; font-size:14px; cursor:pointer; text-decoration:none; }
+.cta:hover{ filter:brightness(1.08); }
+.hero{ background:var(--c2); color:#fff; }
+.hero .wrap{ padding:48px 16px 42px; display:grid; gap:10px; }
+.hero h1{ font-size:clamp(28px,5vw,42px); max-width:18ch; }
+.hero p{ color:#ffffffcc; font-size:16px; max-width:52ch; }
+.hero .cta{ margin:10px 0 0; justify-self:start; font-size:16px; padding:13px 26px; }
+section{ padding:36px 0 6px; }
+.eyebrow{ font-size:11px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:var(--c1); margin-bottom:4px; }
+h2{ font-size:24px; margin-bottom:14px; }
+.galeria{ display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:10px; }
+.galeria img{ width:100%; height:170px; object-fit:cover; border-radius:12px; }
+.sedes{ display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:12px; }
+.sede{ background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px 18px; }
+.sede h3{ font-size:16px; margin-bottom:4px; }
+.sede .dir{ font-size:13px; color:var(--muted); margin-bottom:8px; }
+.sede .hor{ font-size:13.5px; white-space:pre-line; }
+.sede a{ display:inline-block; margin-top:8px; font-size:13px; color:var(--c1); font-weight:600; text-decoration:none; }
+.formbox{ background:#fff; border:2px solid var(--c1); border-radius:16px; padding:22px; max-width:560px; }
+.formbox .grid2{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+label{ display:block; font-size:12.5px; font-weight:600; color:var(--muted); margin:10px 0 4px; }
+input,select{ width:100%; border:1px solid var(--line); border-radius:9px; padding:10px 12px; font-size:15px; font-family:inherit; background:#fff; color:var(--fg); }
+input:focus,select:focus{ outline:2px solid var(--c1); outline-offset:0; border-color:var(--c1); }
+.hp{ position:absolute; left:-9999px; opacity:0; }
+.enviar{ width:100%; margin-top:16px; background:var(--c1); color:#fff; border:0; border-radius:10px; padding:13px; font-size:16px; font-weight:700; cursor:pointer; }
+.enviar:disabled{ opacity:.5; }
+.aviso{ margin-top:10px; font-size:13.5px; display:none; border-radius:9px; padding:10px 12px; }
+.aviso.ok{ display:block; background:#e8f7ef; color:#0e6e45; }
+.aviso.err{ display:block; background:#fdeaea; color:#b42323; }
+.redes{ display:flex; flex-wrap:wrap; gap:10px; margin-top:4px; }
+.redes a{ background:#fff; border:1px solid var(--line); border-radius:99px; padding:8px 16px; font-size:13.5px; font-weight:600; color:var(--fg); text-decoration:none; }
+.redes a:hover{ border-color:var(--c1); color:var(--c1); }
+.wa-float{ position:fixed; right:16px; bottom:16px; z-index:30; background:#25d366; color:#fff; border-radius:99px; padding:13px 18px; font-weight:700; font-size:14.5px; text-decoration:none; box-shadow:0 4px 14px rgba(0,0,0,.25); }
+footer{ margin-top:40px; background:var(--c2); color:#ffffffb3; }
+footer .wrap{ padding:22px 16px; display:flex; flex-wrap:wrap; gap:8px 20px; align-items:center; justify-content:space-between; font-size:13px; }
+footer a{ color:#fff; font-weight:600; text-decoration:none; }
+.cargando{ padding:80px 16px; text-align:center; color:var(--muted); font-size:15px; }
+@media (max-width:520px){ .formbox .grid2{ grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<div id="app"><div class="cargando">Cargando…</div></div>
+<script>
+// ===========================================================================
+// Landing público por academia · liguify.com/{slug}
+// El slug llega por ?a= (rewrite de Vercel) o por la ruta. Lee el landing
+// publicado con la anon key (RLS: solo estado publicado es visible) y envía
+// la preinscripción a la edge function landing-preinscribir.
+// ===========================================================================
+const SB_URL = 'https://bpsczjjomgzhnjxnzmhj.supabase.co';
+const SB_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJwc2N6ampvbWd6aG5qeG56bWhqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI1MDg5MTgsImV4cCI6MjA5ODA4NDkxOH0.3O92Q-3xxdCmF1LStCQrlCtz1s_EfdlayXnL_mEElOw';
+const qs = new URLSearchParams(location.search);
+const slug = (qs.get('a') || location.pathname.replace(/^\/(landings\/?)?/, '').replace(/\/+$/, '').replace(/index\.html$/, '') || '')
+  .toLowerCase().replace(/[^a-z0-9-]/g, '');
+const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const DEMO = qs.has('demo') ? {
+  nombre: 'Tales Academy', slug: 'talesacademy', lema: 'Formamos jugadores, formamos personas',
+  descripcion: 'Academia de fútbol formativo con metodología profesional, categorías desde los 4 años y sedes en toda la ciudad. Ven a tu clase de prueba.',
+  color_primario: '#0ea5e9', color_secundario: '#0c2d48', logo_url: '', portada_url: '',
+  whatsapp: '51999888777', instagram: 'https://instagram.com/talesacademy', facebook: '', tiktok: '', youtube: '',
+  fotos: [], sedes_pub: [
+    { nombre: 'San Miguel', direccion: 'Av. La Marina 2355, San Miguel', horarios: 'Lun/Mié/Vie 4-6pm · Sáb 9-11am', maps_url: 'https://maps.google.com' },
+    { nombre: 'Surco', direccion: 'Av. El Polo 670, Surco', horarios: 'Mar/Jue 5-7pm · Sáb 3-5pm', maps_url: '' }],
+} : null;
+
+async function cargar() {
+  if (DEMO) return DEMO;
+  if (!slug) return null;
+  const r = await fetch(`${SB_URL}/rest/v1/landings?slug=eq.${slug}&estado=eq.publicado&select=*&limit=1`, {
+    headers: { apikey: SB_ANON, Authorization: `Bearer ${SB_ANON}`, 'Accept-Profile': 'academias' } });
+  const b = await r.json().catch(() => []);
+  return (Array.isArray(b) && b[0]) || null;
+}
+
+function render(L) {
+  if (!L) {
+    document.getElementById('app').innerHTML = `<div class="cargando">Esta página no está disponible.<br>
+      <a href="https://liguify.com" style="color:var(--c1);font-weight:600">Conoce Liguify →</a></div>`;
+    return;
+  }
+  document.title = `${L.nombre} · Preinscripción`;
+  document.documentElement.style.setProperty('--c1', L.color_primario || '#d9232e');
+  document.documentElement.style.setProperty('--c2', L.color_secundario || '#18324f');
+  const wa = String(L.whatsapp || '').replace(/\D/g, '');
+  const fotos = Array.isArray(L.fotos) ? L.fotos : [];
+  const sedes = Array.isArray(L.sedes_pub) ? L.sedes_pub : [];
+  const redes = [['Instagram', L.instagram], ['Facebook', L.facebook], ['TikTok', L.tiktok], ['YouTube', L.youtube]]
+    .filter(([, u]) => u);
+  const ini = esc((L.nombre || 'A').trim()[0].toUpperCase());
+  document.getElementById('app').innerHTML = `
+  <div class="topbar"><div class="wrap">
+    ${L.logo_url ? `<img class="logo" src="${esc(L.logo_url)}" alt="">` : `<div class="logo-fallback">${ini}</div>`}
+    <b>${esc(L.nombre)}</b>
+    <a class="cta" href="#preinscripcion">Preinscribir</a>
+  </div></div>
+  <div class="hero" ${L.portada_url ? `style="background:linear-gradient(rgba(12,20,35,.72),rgba(12,20,35,.72)),url('${esc(L.portada_url)}') center/cover"` : ''}>
+    <div class="wrap">
+      <h1>${esc(L.lema || L.nombre)}</h1>
+      ${L.descripcion ? `<p>${esc(L.descripcion)}</p>` : ''}
+      <a class="cta" href="#preinscripcion">✓ Preinscribir a mi hijo(a)</a>
+    </div>
+  </div>
+  ${fotos.length ? `<section><div class="wrap">
+    <div class="eyebrow">Galería</div><h2>Así se vive la academia</h2>
+    <div class="galeria">${fotos.map((f) => `<img src="${esc(f)}" alt="" loading="lazy">`).join('')}</div>
+  </div></section>` : ''}
+  <section><div class="wrap">
+    <div class="eyebrow">Sedes y horarios</div><h2>Encuentra tu sede</h2>
+    <div class="sedes">${sedes.map((s) => `
+      <div class="sede"><h3>📍 ${esc(s.nombre)}</h3>
+        ${s.direccion ? `<div class="dir">${esc(s.direccion)}</div>` : ''}
+        <div class="hor">${esc(s.horarios || '')}</div>
+        ${s.maps_url ? `<a href="${esc(s.maps_url)}" target="_blank" rel="noopener">Ver en el mapa →</a>` : ''}
+      </div>`).join('') || '<p style="color:var(--muted);font-size:14px">Consulta las sedes por WhatsApp.</p>'}
+    </div>
+  </div></section>
+  <section id="preinscripcion"><div class="wrap">
+    <div class="eyebrow">Preinscripción</div><h2>Reserva la clase de tu hijo(a)</h2>
+    <form class="formbox" id="form" autocomplete="on">
+      <label>Nombre completo del niño(a) *</label>
+      <input id="f_nino" required maxlength="80" placeholder="Nombres y apellidos">
+      <div class="grid2">
+        <div><label>Fecha de nacimiento *</label><input id="f_fnac" type="date" required></div>
+        <div><label>Sede de interés *</label>
+          <select id="f_sede" required>${sedes.map((s) => `<option>${esc(s.nombre)}</option>`).join('') || '<option>Por definir</option>'}</select></div>
+      </div>
+      <label>Nombre del padre o apoderado *</label>
+      <input id="f_padre" required maxlength="80" placeholder="Nombres y apellidos">
+      <div class="grid2">
+        <div><label>DNI del apoderado *</label><input id="f_dni" required inputmode="numeric" maxlength="8" pattern="\\d{8}" placeholder="12345678"></div>
+        <div><label>Celular (WhatsApp) *</label><input id="f_tel" required inputmode="tel" maxlength="12" placeholder="999 888 777"></div>
+      </div>
+      <label>Correo electrónico *</label>
+      <input id="f_email" type="email" required maxlength="120" placeholder="correo@ejemplo.com">
+      <input class="hp" id="f_web" tabindex="-1" autocomplete="off" placeholder="web">
+      <button class="enviar" id="btnEnviar" type="submit">Enviar preinscripción</button>
+      <div class="aviso" id="aviso"></div>
+      <p style="margin-top:10px;font-size:11.5px;color:var(--muted)">Al enviar aceptas que la academia te contacte por WhatsApp o correo para coordinar la clase.</p>
+    </form>
+  </div></section>
+  ${redes.length ? `<section><div class="wrap">
+    <div class="eyebrow">Síguenos</div><h2>Redes de la academia</h2>
+    <div class="redes">${redes.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${n} ↗</a>`).join('')}</div>
+  </div></section>` : ''}
+  ${wa ? `<a class="wa-float" href="https://wa.me/${wa}?text=${encodeURIComponent('Hola, vi la página de ' + L.nombre + ' y quiero más información')}" target="_blank" rel="noopener">💬 WhatsApp</a>` : ''}
+  <footer><div class="wrap">
+    <span>© ${new Date().getFullYear()} ${esc(L.nombre)}</span>
+    <span>Página creada con <a href="https://liguify.com" target="_blank" rel="noopener">Liguify ⚽</a></span>
+  </div></footer>`;
+
+  document.getElementById('form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const v = (id) => document.getElementById(id).value.trim();
+    const btn = document.getElementById('btnEnviar'), av = document.getElementById('aviso');
+    btn.disabled = true; btn.textContent = 'Enviando…'; av.className = 'aviso';
+    try {
+      if (DEMO) { await new Promise((r2) => setTimeout(r2, 600)); }
+      else {
+        const r = await fetch(`${SB_URL}/functions/v1/landing-preinscribir`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', apikey: SB_ANON, Authorization: `Bearer ${SB_ANON}` },
+          body: JSON.stringify({ slug, nino_nombre: v('f_nino'), nino_fecha_nacimiento: v('f_fnac'),
+            sede: v('f_sede'), padre_nombre: v('f_padre'), padre_dni: v('f_dni'),
+            telefono: v('f_tel'), email: v('f_email'), web: v('f_web') }),
+        });
+        const b = await r.json().catch(() => null);
+        if (!r.ok || (b && b.error)) throw new Error((b && b.error) || 'No se pudo enviar. Inténtalo de nuevo.');
+      }
+      av.className = 'aviso ok';
+      av.textContent = '✓ ¡Preinscripción recibida! La academia te contactará muy pronto para coordinar la clase.';
+      document.getElementById('form').reset();
+      btn.textContent = 'Enviar otra preinscripción';
+    } catch (err) {
+      av.className = 'aviso err';
+      av.textContent = '⚠ ' + (err.message || 'No se pudo enviar. Inténtalo de nuevo.');
+      btn.textContent = 'Enviar preinscripción';
+    } finally { btn.disabled = false; }
+  });
+}
+
+cargar().then(render).catch(() => render(null));
+</script>
+</body>
+</html>

@@ -2023,6 +2023,7 @@ window.reporteNuevosPruebas = (tab = 'nuevos') => {
         <button onclick="reporteNuevosPruebas('prueba')" class="px-3 py-1.5 ${tab === 'prueba' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600'}">Clases de prueba (${clasesPrueba.length})</button>
       </div>
       <span class="flex-1"></span>
+      <button onclick="verPreinscripciones()" class="rounded-lg px-4 py-2 text-sm font-medium text-indigo-700 ring-1 ring-indigo-300 hover:bg-indigo-50">🌐 Preinscripciones web</button>
       <button onclick="formClasePrueba()" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">🎈 + Registrar clase de prueba</button>
     </div>
     <p class="text-xs text-slate-400 mb-3">Periodo: <b>${fmtDMY(win.inicio)} al ${fmtDMY(win.fin)}</b> · ${DASH_SEDE ? sede(DASH_SEDE).nombre_sede : 'todas las sedes'} · más recientes primero</p>
@@ -6192,6 +6193,80 @@ window.descartarProspecto = (jid) => {
   j.baja_fecha = HOY;
   DB.inscripciones.filter((i) => i.jugador_id === jid && i.activo).forEach((i) => { i.activo = false; i.baja_fecha = HOY; });
   closeModal(); toast('Prospecto descartado'); go('alumnos');
+};
+
+// ---------- Preinscripciones web (formulario público liguify.com/{slug}) ----------
+// La tabla academias.preinscripciones NO pasa por el motor de sync: se lee y
+// actualiza directo en Supabase (mismo patrón que wsp_conversaciones).
+let PREINS = [];
+window.verPreinscripciones = async () => {
+  if (!(window.AcademiasDB && AcademiasDB.on)) { toast('Las preinscripciones web solo están disponibles en modo conectado'); return; }
+  openModal('🌐 Preinscripciones web', '<p class="text-sm text-slate-400 py-4 text-center">Cargando…</p>', 'xl');
+  await preinsRefrescar();
+};
+async function preinsRefrescar() {
+  try {
+    const { data, error } = await AcademiasDB.sb.from('preinscripciones').select('*')
+      .in('estado', ['nueva', 'contactado']).order('created_at', { ascending: false }).limit(200);
+    if (error) throw error;
+    PREINS = data || [];
+    el('modalBody').innerHTML = preinsHTML(PREINS);
+  } catch (e) {
+    el('modalBody').innerHTML = `<p class="text-sm text-rose-600 py-4">No se pudieron cargar las preinscripciones: ${(e && e.message) || e}</p>`;
+  }
+}
+function preinsHTML(rows) {
+  if (!rows.length) return '<p class="text-sm text-slate-400 py-6 text-center">No hay preinscripciones web pendientes 🎉</p>';
+  return `<p class="text-xs text-slate-400 mb-3">Llegadas desde la página pública de la academia.
+      <b>Convertir</b> crea el prospecto con su tutor (luego regístrale su clase de prueba); <b>Descartar</b> la archiva.</p>` +
+    rows.map((p) => {
+      const num = waNumero(p.telefono);
+      const saludo = encodeURIComponent(`Hola ${(p.padre_nombre || '').split(/\s+/)[0] || ''}, te escribimos de la academia por la preinscripción de ${p.nino_nombre} ⚽`);
+      return `
+      <div class="mb-2 rounded-xl ring-1 ring-slate-200 bg-white p-3 text-sm">
+        <div class="flex flex-wrap items-center gap-2">
+          <b>🧒 ${p.nino_nombre}</b>
+          ${p.nino_fecha_nacimiento ? `<span class="text-xs text-slate-400">nac. ${fmtDMY(p.nino_fecha_nacimiento)}</span>` : ''}
+          ${p.sede ? `<span class="rounded-full bg-indigo-50 px-2 py-0.5 text-xs text-indigo-700">📍 ${p.sede}</span>` : ''}
+          <span class="ml-auto text-xs text-slate-400">${fmtDMY(String(p.created_at || '').slice(0, 10))}</span>
+        </div>
+        <div class="mt-1 text-xs text-slate-500">👤 ${p.padre_nombre || '—'} · DNI ${p.padre_dni || '—'} · 📱 ${p.telefono || '—'} · ✉️ ${p.email || '—'}</div>
+        <div class="mt-2 flex flex-wrap gap-2">
+          <button onclick="preinsConvertir('${p.id}')" class="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700">✓ Convertir en prospecto</button>
+          ${num ? `<a href="https://wa.me/${num}?text=${saludo}" target="_blank" class="rounded-lg px-3 py-1.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-300 hover:bg-emerald-50">💬 WhatsApp</a>` : ''}
+          <button onclick="preinsDescartar('${p.id}')" class="rounded-lg px-3 py-1.5 text-xs text-rose-600 ring-1 ring-rose-200 hover:bg-rose-50">Descartar</button>
+        </div>
+      </div>`;
+    }).join('');
+}
+window.preinsConvertir = async (pid) => {
+  const p = PREINS.find((x) => x.id === pid); if (!p) return;
+  // Nombre del niño → nombre/apellido: con 4+ palabras, las 2 últimas son apellidos;
+  // con menos, la primera es el nombre y el resto apellidos
+  const partes = String(p.nino_nombre || '').trim().split(/\s+/);
+  const corte = partes.length >= 4 ? partes.length - 2 : 1;
+  const sd = DB.sedes.find((s) => s.activo && (s.nombre_sede || '').trim().toLowerCase() === (p.sede || '').trim().toLowerCase());
+  const t = { id: uid('tu'), dni_tutor: p.padre_dni || null, telefono_celular: p.telefono || '',
+    nombres: p.padre_nombre || null, email_tutor: p.email || null, perfil_reclamado: !!p.email };
+  DB.tutores.push(t);
+  const j = { id: uid('j'), tutor_id: t.id, sede_id: sd ? sd.id : SEDE_ACTUAL,
+    nombre: partes.slice(0, corte).join(' ') || p.nino_nombre, apellido: partes.slice(corte).join(' '),
+    fecha_nacimiento: p.nino_fecha_nacimiento || null, estado_alumno: 'prospecto', fue_prospecto: true,
+    fecha_registro: HOY, registrado_por: usuarioActual(), prueba_fecha: null, prueba_track_id: null, atributos: null };
+  DB.jugadores.push(j);
+  // El jugador debe existir en el servidor antes de referenciarlo (FK): sync primero
+  await syncAhora();
+  const upd = await AcademiasDB.sb.from('preinscripciones').update({ estado: 'convertido', jugador_id: j.id }).eq('id', pid);
+  if (upd.error) await AcademiasDB.sb.from('preinscripciones').update({ estado: 'convertido' }).eq('id', pid);
+  toast(`✓ ${nom(j)} creado como prospecto${sd ? ' en ' + sd.nombre_sede : ''}`);
+  if (el('repNP')) refrescarReporteNP();
+  await preinsRefrescar();
+};
+window.preinsDescartar = async (pid) => {
+  const upd = await AcademiasDB.sb.from('preinscripciones').update({ estado: 'descartado' }).eq('id', pid);
+  if (upd.error) { toast('No se pudo descartar: ' + upd.error.message); return; }
+  toast('Preinscripción descartada');
+  await preinsRefrescar();
 };
 
 // Al registrar, avisa si ya existe un alumno con nombre parecido (sobre todo

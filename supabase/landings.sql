@@ -1,0 +1,106 @@
+-- =====================================================================
+-- LIGUIFY ACADEMIAS — Landings públicos por academia (liguify.com/{slug})
+-- Ejecutar completo en el SQL Editor (Run). Idempotente.
+--
+-- · landings: la configuración pública de la página de cada academia.
+--   El PÚBLICO (rol anon, sin login) solo puede LEER landings publicados.
+--   El staff de la academia (authenticated) la administra vía RLS.
+-- · preinscripciones: lo que llega del formulario público. El público NO
+--   escribe directo: inserta la edge function landing-preinscribir con
+--   service role (valida y filtra spam). El staff las lee y gestiona.
+-- =====================================================================
+
+create table if not exists academias.landings (
+  id              uuid primary key default gen_random_uuid(),
+  academia_id     uuid references academias.academias(id),
+  slug            text not null unique check (slug ~ '^[a-z0-9][a-z0-9-]{1,48}$'),
+  estado          text not null default 'borrador' check (estado in ('borrador','publicado')),
+  nombre          text not null,
+  lema            text,
+  descripcion     text,
+  color_primario  text default '#d9232e',
+  color_secundario text default '#18324f',
+  logo_url        text,
+  portada_url     text,
+  whatsapp        text,
+  instagram       text,
+  facebook        text,
+  tiktok          text,
+  youtube         text,
+  fotos           jsonb not null default '[]',      -- ["https://...jpg", ...]
+  sedes_pub       jsonb not null default '[]',      -- [{nombre, direccion, horarios, maps_url}]
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now()
+);
+alter table academias.landings enable row level security;
+
+create table if not exists academias.preinscripciones (
+  id                    uuid primary key default gen_random_uuid(),
+  landing_id            uuid not null references academias.landings(id),
+  academia_id           uuid references academias.academias(id),
+  slug                  text,
+  nino_nombre           text not null,
+  nino_fecha_nacimiento date,
+  sede                  text,
+  padre_nombre          text,
+  padre_dni             text,
+  telefono              text,
+  email                 text,
+  origen                text not null default 'web',
+  estado                text not null default 'nueva'
+                        check (estado in ('nueva','contactado','convertido','descartado')),
+  jugador_id            uuid references academias.jugadores(id),
+  created_at            timestamptz not null default now()
+);
+alter table academias.preinscripciones enable row level security;
+
+-- ---------------------------------------------------------------------
+-- Permisos y políticas
+-- ---------------------------------------------------------------------
+-- El rol anon (público, sin login) solo necesita leer landings publicados
+grant usage on schema academias to anon;
+grant select on academias.landings to anon;
+grant select, insert, update, delete on academias.landings to authenticated;
+grant all on academias.landings to service_role;
+grant select, update on academias.preinscripciones to authenticated;
+grant all on academias.preinscripciones to service_role;
+
+drop policy if exists p_landings_publico on academias.landings;
+create policy p_landings_publico on academias.landings for select to anon
+  using (estado = 'publicado');
+
+drop policy if exists p_landings_staff on academias.landings;
+create policy p_landings_staff on academias.landings for all to authenticated
+  using (academia_id = (select academias.mi_academia()))
+  with check (academia_id = (select academias.mi_academia()));
+
+-- Preinscripciones: NADA para anon (inserta la función con service role);
+-- el staff de la academia las lee y actualiza su estado
+drop policy if exists p_preins_staff_sel on academias.preinscripciones;
+create policy p_preins_staff_sel on academias.preinscripciones for select to authenticated
+  using (academia_id = (select academias.mi_academia()));
+
+drop policy if exists p_preins_staff_upd on academias.preinscripciones;
+create policy p_preins_staff_upd on academias.preinscripciones for update to authenticated
+  using (academia_id = (select academias.mi_academia()))
+  with check (academia_id = (select academias.mi_academia()));
+
+-- ---------------------------------------------------------------------
+-- SEED piloto: Tales Academy (landing en borrador con sus sedes reales;
+-- revisar textos/colores en la tabla y cambiar estado a 'publicado')
+-- ---------------------------------------------------------------------
+insert into academias.landings (academia_id, slug, estado, nombre, lema, descripcion,
+    whatsapp, instagram, facebook, tiktok, youtube, sedes_pub)
+select a.id, 'talesacademy', 'borrador', a.nombre_academia,
+  'Formamos jugadores, formamos personas',
+  'Academia de fútbol formativo con metodología profesional, categorías desde los 4 años y sedes en toda la ciudad. Ven a tu clase de prueba.',
+  a.whatsapp, a.instagram, a.facebook, a.tiktok, a.youtube,
+  coalesce((select jsonb_agg(jsonb_build_object(
+      'nombre', s.nombre_sede,
+      'direccion', trim(coalesce(s.direccion_linea1, '') || ' ' || coalesce(s.ciudad, '')),
+      'horarios', coalesce(s.dias_clase, 'Consulta los horarios por WhatsApp'),
+      'maps_url', s.google_maps_url))
+    from academias.sedes s where s.academia_id = a.id and s.activo), '[]'::jsonb)
+from academias.academias a
+where a.nombre_academia ilike '%tales%'
+on conflict (slug) do nothing;
