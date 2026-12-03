@@ -89,16 +89,20 @@ create policy p_preins_staff_upd on academias.preinscripciones for update to aut
 -- SEED piloto: Tales Academy (landing en borrador con sus sedes reales;
 -- revisar textos/colores en la tabla y cambiar estado a 'publicado')
 -- ---------------------------------------------------------------------
+-- La tabla academias no guarda redes sociales: quedan null y se editan en landings.
+-- El WhatsApp arranca con el teléfono corporativo; logo y colores sí vienen de la academia.
 insert into academias.landings (academia_id, slug, estado, nombre, lema, descripcion,
-    whatsapp, instagram, facebook, tiktok, youtube, sedes_pub)
+    logo_url, color_primario, color_secundario, whatsapp, sedes_pub)
 select a.id, 'talesacademy', 'borrador', a.nombre_academia,
   'Formamos jugadores, formamos personas',
   'Academia de fútbol formativo con metodología profesional, categorías desde los 4 años y sedes en toda la ciudad. Ven a tu clase de prueba.',
-  a.whatsapp, a.instagram, a.facebook, a.tiktok, a.youtube,
+  a.logo_url, coalesce(a.color_primario, '#d9232e'), coalesce(a.color_secundario, '#18324f'), a.telefono,
   coalesce((select jsonb_agg(jsonb_build_object(
       'nombre', s.nombre_sede,
       'direccion', trim(coalesce(s.direccion_linea1, '') || ' ' || coalesce(s.ciudad, '')),
-      'horarios', coalesce(s.dias_clase, 'Consulta los horarios por WhatsApp'),
+      -- sedes.dias_clase es un calendario (array de fechas), no un texto de horarios:
+      -- el horario legible se edita despues en landings.sedes_pub
+      'horarios', 'Consulta los horarios por WhatsApp',
       'maps_url', s.google_maps_url))
     from academias.sedes s where s.academia_id = a.id and s.activo), '[]'::jsonb)
 from academias.academias a
