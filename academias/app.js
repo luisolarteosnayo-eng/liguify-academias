@@ -8776,6 +8776,16 @@ async function _consumeSSO(A) {
   history.replaceState(null, '', location.pathname + location.search);   // limpiar tokens de la URL
 }
 
+// Los correos pegados desde WhatsApp/Excel suelen traer espacios o caracteres
+// invisibles (U+00A0, U+200B…): el navegador los rechaza con un aviso confuso
+// aunque el email sea válido. Se limpian al escribir/pegar en todo campo email.
+document.addEventListener('input', (e) => {
+  const t = e.target;
+  if (t && t.type === 'email' && /[\s​-‍]/.test(t.value)) {
+    t.value = t.value.replace(/[\s​-‍]/g, '');
+  }
+});
+
 (async function init() {
   const A = window.AcademiasDB;
   if (!A || !A.on) { bootApp(); return; }               // modo demo (?demo=1 o sin config)
