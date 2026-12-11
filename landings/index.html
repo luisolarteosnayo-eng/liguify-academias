@@ -105,6 +105,20 @@ function render(L) {
   document.title = `${L.nombre} · Preinscripción`;
   document.documentElement.style.setProperty('--c1', L.color_primario || '#d9232e');
   document.documentElement.style.setProperty('--c2', L.color_secundario || '#18324f');
+
+  // Píxel de Facebook/Meta del club (landings.fb_pixel): PageView al entrar
+  // y Lead al enviar la preinscripción. Solo dígitos (ID numérico del píxel).
+  const px = String(L.fb_pixel || '').replace(/\D/g, '');
+  if (px.length >= 5 && !DEMO && !window.fbq) {
+    !(function (f, b, e, v, n, t, s) { if (f.fbq) return; n = f.fbq = function () {
+      n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments); };
+      if (!f._fbq) f._fbq = n; n.push = n; n.loaded = !0; n.version = '2.0'; n.queue = [];
+      t = b.createElement(e); t.async = !0; t.src = v;
+      s = b.getElementsByTagName(e)[0]; s.parentNode.insertBefore(t, s);
+    })(window, document, 'script', 'https://connect.facebook.net/en_US/fbevents.js');
+    fbq('init', px);
+    fbq('track', 'PageView');
+  }
   const wa = String(L.whatsapp || '').replace(/\D/g, '');
   const fotos = Array.isArray(L.fotos) ? L.fotos : [];
   const sedes = Array.isArray(L.sedes_pub) ? L.sedes_pub : [];
@@ -192,6 +206,7 @@ function render(L) {
       }
       av.className = 'aviso ok';
       av.textContent = '✓ ¡Preinscripción recibida! La academia te contactará muy pronto para coordinar la clase.';
+      if (window.fbq) fbq('track', 'Lead', { content_name: slug });
       document.getElementById('form').reset();
       btn.textContent = 'Enviar otra preinscripción';
     } catch (err) {

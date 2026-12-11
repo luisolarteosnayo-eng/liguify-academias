@@ -34,6 +34,10 @@ create table if not exists academias.landings (
 );
 alter table academias.landings enable row level security;
 
+-- El landing es DEL CLUB (1 club = 1 landing). El píxel de Facebook/Meta vive
+-- aquí: nivel club. La página lo inyecta y dispara PageView + Lead.
+alter table academias.landings add column if not exists fb_pixel text;
+
 create table if not exists academias.preinscripciones (
   id                    uuid primary key default gen_random_uuid(),
   landing_id            uuid not null references academias.landings(id),
@@ -112,3 +116,13 @@ select a.id, 'talesacademy', 'borrador', 'Tales Academy',
 from academias.academias a
 where a.nombre_academia ilike '%tales%'   -- tras la migración clubes_franquicias.sql la empresa es TALES ACADEMY
 on conflict (slug) do nothing;
+
+-- Vincular cada landing con su CLUB (si la jerarquía de clubes ya está instalada):
+-- el slug del landing y el del club coinciden (talesacademy, cristal, ...)
+do $$ begin
+  if to_regclass('academias.clubes') is not null then
+    update academias.landings l set club_id = c.id
+      from academias.clubes c
+     where l.club_id is null and c.slug = l.slug;
+  end if;
+end $$;
