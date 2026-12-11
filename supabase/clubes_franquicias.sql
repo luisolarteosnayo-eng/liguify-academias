@@ -87,24 +87,37 @@ begin
     returning id into nueva;
 
     -- La sede y todo lo que cuelga de ella por sede_id
+    -- (los módulos opcionales se migran solo si su tabla existe en esta base)
     update academias.sedes                 set academia_id = nueva where id = s.id;
     update academias.staff                 set academia_id = nueva where academia_id = vom and sede_id = s.id;
     update academias.perfiles              set academia_id = nueva where academia_id = vom and sede_id = s.id;
     update academias.procesos_facturacion  set academia_id = nueva where academia_id = vom and sede_id = s.id;
     update academias.egresos               set academia_id = nueva where academia_id = vom and sede_id = s.id;
-    update academias.invitaciones          set academia_id = nueva where academia_id = vom and sede_id = s.id;
-    update academias.track_cierres         set academia_id = nueva where academia_id = vom and sede_id = s.id;
-    update academias.inv_pedidos           set academia_id = nueva where academia_id = vom and sede_id = s.id;
-    update academias.inv_movimientos       set academia_id = nueva where academia_id = vom and sede_id = s.id;
-    update academias.wsp_conversaciones    set academia_id = nueva where academia_id = vom and sede_id = s.id;
+    if to_regclass('academias.invitaciones') is not null then
+      update academias.invitaciones        set academia_id = nueva where academia_id = vom and sede_id = s.id;
+    end if;
+    if to_regclass('academias.track_cierres') is not null then
+      update academias.track_cierres       set academia_id = nueva where academia_id = vom and sede_id = s.id;
+    end if;
+    if to_regclass('academias.inv_pedidos') is not null then
+      update academias.inv_pedidos         set academia_id = nueva where academia_id = vom and sede_id = s.id;
+      update academias.inv_movimientos     set academia_id = nueva where academia_id = vom and sede_id = s.id;
+    end if;
+    if to_regclass('academias.wsp_conversaciones') is not null then
+      update academias.wsp_conversaciones  set academia_id = nueva where academia_id = vom and sede_id = s.id;
+    end if;
 
     -- Lo que cuelga del alumno (la sede del jugador manda)
-    update academias.evaluaciones e set academia_id = nueva
-      where e.academia_id = vom
-        and e.jugador_id in (select id from academias.jugadores where sede_id = s.id);
-    update academias.pago_intentos p set academia_id = nueva
-      where p.academia_id = vom
-        and p.jugador_id in (select id from academias.jugadores where sede_id = s.id);
+    if to_regclass('academias.evaluaciones') is not null then
+      update academias.evaluaciones e set academia_id = nueva
+        where e.academia_id = vom
+          and e.jugador_id in (select id from academias.jugadores where sede_id = s.id);
+    end if;
+    if to_regclass('academias.pago_intentos') is not null then
+      update academias.pago_intentos p set academia_id = nueva
+        where p.academia_id = vom
+          and p.jugador_id in (select id from academias.jugadores where sede_id = s.id);
+    end if;
 
     -- Tutores "puros": todos sus hijos están en esta sede → se mueven enteros
     update academias.tutores t2 set academia_id = nueva
@@ -113,9 +126,11 @@ begin
         and not exists (select 1 from academias.jugadores j where j.tutor_id = t2.id and j.sede_id is distinct from s.id);
 
     -- Sus conversaciones de WhatsApp sin sede asignada viajan con ellos
-    update academias.wsp_conversaciones c set academia_id = nueva, sede_id = s.id
-      where c.academia_id = vom
-        and c.tutor_id in (select id from academias.tutores where academia_id = nueva);
+    if to_regclass('academias.wsp_conversaciones') is not null then
+      update academias.wsp_conversaciones c set academia_id = nueva, sede_id = s.id
+        where c.academia_id = vom
+          and c.tutor_id in (select id from academias.tutores where academia_id = nueva);
+    end if;
 
     -- Tutores "mixtos": hijos en esta sede Y en otra empresa → se duplica el
     -- tutor en la empresa nueva y los hijos de esta sede pasan al duplicado
@@ -151,10 +166,12 @@ begin
     update academias.cargos c set concepto_cnr_id = m.new_id from map_cnr m
       where c.concepto_cnr_id = m.old_id
         and c.jugador_id in (select id from academias.jugadores where sede_id = s.id);
-    update academias.inv_pedidos ip set concepto_cnr_id = m.new_id from map_cnr m
-      where ip.concepto_cnr_id = m.old_id and ip.academia_id = nueva;
-    update academias.inv_movimientos im set concepto_cnr_id = m.new_id from map_cnr m
-      where im.concepto_cnr_id = m.old_id and im.academia_id = nueva;
+    if to_regclass('academias.inv_pedidos') is not null then
+      update academias.inv_pedidos ip set concepto_cnr_id = m.new_id from map_cnr m
+        where ip.concepto_cnr_id = m.old_id and ip.academia_id = nueva;
+      update academias.inv_movimientos im set concepto_cnr_id = m.new_id from map_cnr m
+        where im.concepto_cnr_id = m.old_id and im.academia_id = nueva;
+    end if;
 
     create temp table map_mp as
       select id as old_id, gen_random_uuid() as new_id from academias.medios_pago where academia_id = vom;
@@ -182,17 +199,21 @@ begin
       from academias.ciclos_pago c where c.academia_id = vom;
 
     -- Conceptos de gasto estándar para la empresa nueva (los egresos guardan texto)
-    insert into academias.conceptos_gasto (academia_id, nombre)
-      select nueva, x.nombre
-      from (values ('Cancha'), ('Materiales'), ('Uniformes'), ('Nómina'), ('Otro')) x(nombre);
+    if to_regclass('academias.conceptos_gasto') is not null then
+      insert into academias.conceptos_gasto (academia_id, nombre)
+        select nueva, x.nombre
+        from (values ('Cancha'), ('Materiales'), ('Uniformes'), ('Nómina'), ('Otro')) x(nombre);
+    end if;
 
     drop table if exists map_cnr; drop table if exists map_mp; drop table if exists map_promo;
   end loop;
 
   -- Mensajes de WhatsApp siguen a su conversación
-  update academias.wsp_mensajes m set academia_id = c.academia_id
-    from academias.wsp_conversaciones c
-    where c.id = m.conversacion_id and m.academia_id is distinct from c.academia_id;
+  if to_regclass('academias.wsp_mensajes') is not null then
+    update academias.wsp_mensajes m set academia_id = c.academia_id
+      from academias.wsp_conversaciones c
+      where c.id = m.conversacion_id and m.academia_id is distinct from c.academia_id;
+  end if;
 
   -- Avisos de referencias cruzadas que quedan (no bloquean, solo revisar)
   select count(*) into n from academias.track_staff ts
@@ -208,12 +229,14 @@ begin
   if n > 0 then insert into mig_avisos values
     (n || ' tracks de franquicias con coach de TALES: reasignar coach'); end if;
 
-  select count(*) into n from academias.torneo_jugadores tj
-    join academias.torneos t3 on t3.id = tj.torneo_id and t3.academia_id = vom
-    join academias.jugadores j on j.id = tj.jugador_id
-    join academias.sedes sd on sd.id = j.sede_id and sd.academia_id <> vom;
-  if n > 0 then insert into mig_avisos values
-    (n || ' inscripciones en torneos de TALES de alumnos que ahora son de franquicias (el historial del torneo queda en TALES)'); end if;
+  if to_regclass('academias.torneo_jugadores') is not null then
+    select count(*) into n from academias.torneo_jugadores tj
+      join academias.torneos t3 on t3.id = tj.torneo_id and t3.academia_id = vom
+      join academias.jugadores j on j.id = tj.jugador_id
+      join academias.sedes sd on sd.id = j.sede_id and sd.academia_id <> vom;
+    if n > 0 then insert into mig_avisos values
+      (n || ' inscripciones en torneos de TALES de alumnos que ahora son de franquicias (el historial del torneo queda en TALES)'); end if;
+  end if;
 end $$;
 
 commit;
