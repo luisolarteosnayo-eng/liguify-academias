@@ -110,5 +110,5 @@ select a.id, 'talesacademy', 'borrador', 'Tales Academy',
     from academias.sedes s
     where s.academia_id = a.id and s.activo and s.nombre_sede ilike '%tales%'), '[]'::jsonb)
 from academias.academias a
-where a.nombre_academia ilike '%vo%sport%'
+where a.nombre_academia ilike '%tales%'   -- tras la migración clubes_franquicias.sql la empresa es TALES ACADEMY
 on conflict (slug) do nothing;
