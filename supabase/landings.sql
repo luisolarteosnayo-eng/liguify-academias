@@ -105,7 +105,8 @@ select a.id, 'talesacademy', 'borrador', 'Tales Academy',
   'Academia de fútbol formativo con metodología profesional, categorías desde los 4 años y sedes en toda la ciudad. Ven a tu clase de prueba.',
   a.logo_url, coalesce(a.color_primario, '#d9232e'), coalesce(a.color_secundario, '#18324f'), a.telefono,
   coalesce((select jsonb_agg(jsonb_build_object(
-      'nombre', coalesce(nullif(trim(regexp_replace(s.nombre_sede, 'tales\s*academy', '', 'gi')), ''), s.nombre_sede),
+      -- quita el prefijo de marca y los separadores sobrantes ("Tales Academy - Surco" → "Surco")
+      'nombre', coalesce(nullif(btrim(regexp_replace(s.nombre_sede, 'tales\s*academy', '', 'gi'), ' -·–—'), ''), s.nombre_sede),
       'direccion', trim(coalesce(s.direccion_linea1, '') || ' ' || coalesce(s.ciudad, '')),
       -- sedes.dias_clase es un calendario (array de fechas), no un texto de horarios:
       -- el horario legible se edita despues en landings.sedes_pub
