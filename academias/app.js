@@ -491,6 +491,7 @@ const MENU = [
   { id: 'tesoreria',   label: 'Tesorería',     icon: '💵', roles: ['admin','coordinador','tesorero'] },
   { id: 'porcobrar',   label: 'Por cobrar',    icon: '📋', roles: ['admin','coordinador','tesorero','cobranza'] },
   { id: 'whatsapp',    label: 'WhatsApp · Bandeja', icon: '💬', roles: ['admin','coordinador','cobranza'] },
+  { id: 'mipagina',    label: 'Mi página web', icon: '🌐', roles: ['admin'] },
   { id: 'aprobar',     label: 'Aprobar pagos', icon: '✔️', roles: ['admin','tesorero'] },
   { id: 'asistencia',  label: 'Asistencia',    icon: '✅', roles: ['admin'] },
   { id: 'usuarios',    label: 'Usuarios',      icon: '👥', roles: ['admin','coordinador'] },
@@ -8775,6 +8776,219 @@ async function _consumeSSO(A) {
   } catch (e) { console.warn('[SSO] no se pudo aplicar la sesión entrante:', e); }
   history.replaceState(null, '', location.pathname + location.search);   // limpiar tokens de la URL
 }
+
+// ---------- 🌐 Mi página web (landing pública del club en liguify.com/{slug}) ----------
+// La tabla academias.landings NO pasa por el motor de sync: lectura y guardado
+// directos en Supabase. Las imágenes van al bucket público academias-media.
+let MP = null, MP_SEDES = [];
+SCREENS.mipagina = () => {
+  el('content').innerHTML = '<p class="p-6 text-sm text-slate-400">Cargando tu página…</p>';
+  cargarMiPagina();
+};
+async function cargarMiPagina() {
+  if (!(window.AcademiasDB && AcademiasDB.on)) {
+    el('content').innerHTML = '<p class="p-6 text-sm text-slate-400">🌐 Mi página web solo está disponible en modo conectado.</p>';
+    return;
+  }
+  try {
+    const { data, error } = await AcademiasDB.sb.from('landings').select('*').order('created_at').limit(1);
+    if (error) throw error;
+    MP = (data && data[0]) || null;
+    if (MP) MP_SEDES = Array.isArray(MP.sedes_pub) ? JSON.parse(JSON.stringify(MP.sedes_pub)) : [];
+    renderMiPagina();
+  } catch (e) {
+    el('content').innerHTML = `<p class="p-6 text-sm text-rose-600">No se pudo cargar la página: ${(e && e.message) || e}</p>`;
+  }
+}
+function renderMiPagina() {
+  const esc = (x) => String(x ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  if (!MP) {
+    el('content').innerHTML = `
+      <div class="max-w-xl rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
+        <h2 class="text-lg font-bold mb-1">🌐 Crea la página pública de tu club</h2>
+        <p class="text-sm text-slate-500 mb-4">Una landing con tus sedes, fotos y un formulario de preinscripción
+          para padres, con tu propia dirección <b>liguify.com/tu-club</b>. Ideal para campañas en redes.</p>
+        <label class="block text-xs font-medium text-slate-500 mb-1">Dirección deseada (solo letras y números)</label>
+        <div class="flex items-center gap-2 mb-4">
+          <span class="text-sm text-slate-400">liguify.com/</span>
+          <input id="mp_slug_nuevo" maxlength="40" class="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="miclub">
+        </div>
+        <button onclick="crearMiPagina()" class="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-700">Crear mi página</button>
+      </div>`;
+    return;
+  }
+  const inp = (id, v2, ph = '', extra = '') =>
+    `<input id="${id}" value="${esc(v2 ?? '')}" placeholder="${ph}" ${extra} class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">`;
+  const lab = (t) => `<label class="block text-xs font-medium text-slate-500 mb-1 mt-3">${t}</label>`;
+  const pub = MP.estado === 'publicado';
+  el('content').innerHTML = `
+  <div class="max-w-3xl space-y-4">
+    <div class="rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200 flex flex-wrap items-center gap-3">
+      <div>
+        <div class="text-sm font-bold">liguify.com/${esc(MP.slug)}</div>
+        <div class="text-xs ${pub ? 'text-emerald-600' : 'text-amber-600'}">${pub ? '● Publicada — visible para todos' : '● Borrador — aún no visible'}</div>
+      </div>
+      <span class="flex-1"></span>
+      ${pub ? `<a href="https://liguify.com/${esc(MP.slug)}" target="_blank" class="rounded-lg px-4 py-2 text-sm font-medium text-indigo-700 ring-1 ring-indigo-300 hover:bg-indigo-50">Ver mi página ↗</a>` : ''}
+      <button onclick="mpPublicar(${pub ? 'false' : 'true'})" class="rounded-lg px-4 py-2 text-sm font-medium ${pub ? 'text-slate-600 ring-1 ring-slate-300 hover:bg-slate-50' : 'bg-emerald-600 text-white hover:bg-emerald-700'}">${pub ? 'Pasar a borrador' : '🚀 Publicar'}</button>
+      <button onclick="guardarMiPagina()" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">💾 Guardar cambios</button>
+    </div>
+
+    <div class="rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
+      <h3 class="font-bold mb-2">Identidad del club</h3>
+      ${lab('Nombre del club (como lo ven los padres)')}${inp('mp_nombre', MP.nombre)}
+      ${lab('Lema (el título grande de la página)')}${inp('mp_lema', MP.lema, 'Formamos jugadores, formamos personas')}
+      ${lab('Descripción corta')}<textarea id="mp_desc" rows="2" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">${esc(MP.descripcion || '')}</textarea>
+      <div class="grid grid-cols-2 gap-4 mt-3">
+        <div><label class="block text-xs font-medium text-slate-500 mb-1">Color principal (botones)</label>
+          <input id="mp_c1" type="color" value="${esc(MP.color_primario || '#d9232e')}" class="h-10 w-full rounded-lg border border-slate-300 cursor-pointer"></div>
+        <div><label class="block text-xs font-medium text-slate-500 mb-1">Color de fondo (portada)</label>
+          <input id="mp_c2" type="color" value="${esc(MP.color_secundario || '#18324f')}" class="h-10 w-full rounded-lg border border-slate-300 cursor-pointer"></div>
+      </div>
+      <div class="grid grid-cols-2 gap-4 mt-4">
+        <div>
+          <div class="text-xs font-medium text-slate-500 mb-1">Logo del club</div>
+          ${MP.logo_url ? `<img src="${esc(MP.logo_url)}" class="h-20 w-20 rounded-xl object-cover ring-1 ring-slate-200 mb-2">` : '<div class="h-20 w-20 rounded-xl bg-slate-100 grid place-items-center text-slate-400 text-xs mb-2">sin logo</div>'}
+          <label class="inline-block cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium text-indigo-700 ring-1 ring-indigo-300 hover:bg-indigo-50">Subir logo
+            <input type="file" accept="image/*" class="hidden" onchange="mpImagen(this, 'logo_url', 500)"></label>
+        </div>
+        <div>
+          <div class="text-xs font-medium text-slate-500 mb-1">Foto de portada (horizontal)</div>
+          ${MP.portada_url ? `<img src="${esc(MP.portada_url)}" class="h-20 w-full rounded-xl object-cover ring-1 ring-slate-200 mb-2">` : '<div class="h-20 w-full rounded-xl bg-slate-100 grid place-items-center text-slate-400 text-xs mb-2">sin portada</div>'}
+          <label class="inline-block cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium text-indigo-700 ring-1 ring-indigo-300 hover:bg-indigo-50">Subir portada
+            <input type="file" accept="image/*" class="hidden" onchange="mpImagen(this, 'portada_url', 1600)"></label>
+        </div>
+      </div>
+    </div>
+
+    <div class="rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
+      <h3 class="font-bold mb-1">Galería (3 o 4 fotos del club)</h3>
+      <p class="text-xs text-slate-400 mb-3">La primera foto sale grande. Usa fotos horizontales de entrenamientos, equipos y celebraciones.</p>
+      <div class="flex flex-wrap gap-3">
+        ${(MP.fotos || []).map((f, i) => `
+          <div class="relative">
+            <img src="${esc(f)}" class="h-24 w-32 rounded-lg object-cover ring-1 ring-slate-200">
+            <button onclick="mpQuitarFoto(${i})" class="absolute -right-2 -top-2 h-6 w-6 rounded-full bg-rose-600 text-white text-xs font-bold">✕</button>
+          </div>`).join('')}
+        <label class="h-24 w-32 cursor-pointer rounded-lg border-2 border-dashed border-slate-300 grid place-items-center text-slate-400 text-sm hover:border-indigo-400 hover:text-indigo-500">+ Agregar
+          <input type="file" accept="image/*" multiple class="hidden" onchange="mpFotos(this)"></label>
+      </div>
+    </div>
+
+    <div class="rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
+      <h3 class="font-bold mb-1">Sedes en la página</h3>
+      <p class="text-xs text-slate-400 mb-3">El link de Maps se copia de Google Maps → Compartir → Copiar vínculo. En la página sale como el botón "📍 ¿Cómo llegar?".</p>
+      ${MP_SEDES.map((s, i) => `
+      <div class="mb-3 rounded-lg ring-1 ring-slate-200 p-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block text-[11px] font-medium text-slate-500 mb-0.5">Nombre</label>
+            <input value="${esc(s.nombre || '')}" oninput="mpSedeSet(${i},'nombre',this.value)" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"></div>
+          <div><label class="block text-[11px] font-medium text-slate-500 mb-0.5">Dirección</label>
+            <input value="${esc(s.direccion || '')}" oninput="mpSedeSet(${i},'direccion',this.value)" placeholder="Av. ... 123, distrito" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"></div>
+          <div><label class="block text-[11px] font-medium text-slate-500 mb-0.5">Horarios</label>
+            <input value="${esc(s.horarios || '')}" oninput="mpSedeSet(${i},'horarios',this.value)" placeholder="Lun/Mié 4-6pm · Sáb 9-11am" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"></div>
+          <div><label class="block text-[11px] font-medium text-slate-500 mb-0.5">Link de Google Maps</label>
+            <input value="${esc(s.maps_url || '')}" oninput="mpSedeSet(${i},'maps_url',this.value)" placeholder="https://maps.app.goo.gl/..." class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"></div>
+        </div>
+        <button onclick="mpQuitarSede(${i})" class="mt-2 text-xs text-rose-600 hover:underline">Quitar sede</button>
+      </div>`).join('')}
+      <button onclick="mpAgregarSede()" class="rounded-lg px-3 py-1.5 text-xs font-medium text-indigo-700 ring-1 ring-indigo-300 hover:bg-indigo-50">+ Agregar sede</button>
+    </div>
+
+    <div class="rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
+      <h3 class="font-bold mb-1">Por qué elegirnos</h3>
+      <p class="text-xs text-slate-400 mb-2">Un beneficio por línea; salen con ✓ en la página.</p>
+      <textarea id="mp_beneficios" rows="4" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">${esc((MP.beneficios || []).join('\n'))}</textarea>
+    </div>
+
+    <div class="rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
+      <h3 class="font-bold mb-2">Contacto, redes y medición</h3>
+      ${lab('WhatsApp (con 51, ej. 51999888777) — botón flotante de la página')}${inp('mp_wa', MP.whatsapp)}
+      <div class="grid grid-cols-2 gap-x-4">
+        <div>${lab('Instagram (URL)')}${inp('mp_ig', MP.instagram, 'https://instagram.com/...')}</div>
+        <div>${lab('Facebook (URL)')}${inp('mp_fb', MP.facebook, 'https://facebook.com/...')}</div>
+        <div>${lab('TikTok (URL)')}${inp('mp_tk', MP.tiktok)}</div>
+        <div>${lab('YouTube (URL)')}${inp('mp_yt', MP.youtube)}</div>
+      </div>
+      ${lab('Píxel de Facebook/Meta (ID numérico) — mide visitas y preinscripciones de tus campañas')}${inp('mp_px', MP.fb_pixel, 'solo el número del píxel')}
+    </div>
+  </div>`;
+}
+window.crearMiPagina = async () => {
+  const slug = (val('mp_slug_nuevo') || '').toLowerCase().replace(/[^a-z0-9-]/g, '');
+  if (slug.length < 3) { toast('Escribe una dirección de al menos 3 caracteres'); return; }
+  const sedesIni = sedesActivas().map((s) => ({ nombre: s.nombre_sede, direccion: [s.direccion_linea1, s.ciudad].filter(Boolean).join(' '), horarios: '', maps_url: s.google_maps_url || '' }));
+  const { data, error } = await AcademiasDB.sb.from('landings')
+    .insert({ academia_id: AcademiasDB.academiaId, slug, estado: 'borrador',
+      nombre: DB.academia.nombre_academia, sedes_pub: sedesIni }).select().limit(1);
+  if (error) { toast(/duplicate|unique/i.test(error.message) ? 'Esa dirección ya está tomada, prueba otra' : 'No se pudo crear: ' + error.message); return; }
+  MP = data[0]; MP_SEDES = MP.sedes_pub || [];
+  toast('🌐 Página creada en borrador');
+  renderMiPagina();
+};
+async function mpUpdate(cambios) {
+  const { error } = await AcademiasDB.sb.from('landings').update(cambios).eq('id', MP.id);
+  if (error) throw error;
+  Object.assign(MP, cambios);
+}
+window.guardarMiPagina = async () => {
+  try {
+    await mpUpdate({
+      nombre: val('mp_nombre') || MP.nombre, lema: val('mp_lema'), descripcion: val('mp_desc'),
+      color_primario: val('mp_c1'), color_secundario: val('mp_c2'),
+      whatsapp: val('mp_wa'), instagram: val('mp_ig'), facebook: val('mp_fb'),
+      tiktok: val('mp_tk'), youtube: val('mp_yt'), fb_pixel: val('mp_px').replace(/\D/g, ''),
+      beneficios: val('mp_beneficios').split('\n').map((x) => x.trim()).filter(Boolean),
+      sedes_pub: MP_SEDES.filter((s) => (s.nombre || '').trim()),
+    });
+    toast('💾 Página guardada' + (MP.estado === 'publicado' ? ' · los cambios ya están en vivo' : ''));
+    renderMiPagina();
+  } catch (e) { toast('No se pudo guardar: ' + (e.message || e)); }
+};
+window.mpPublicar = async (publicar) => {
+  try {
+    await mpUpdate({ estado: publicar ? 'publicado' : 'borrador' });
+    toast(publicar ? '🚀 ¡Página publicada! Ya está en liguify.com/' + MP.slug : 'Página pasada a borrador');
+    renderMiPagina();
+  } catch (e) { toast('No se pudo cambiar el estado: ' + (e.message || e)); }
+};
+async function mpRedimensionar(dataUrl, maxW) {
+  const img = new Image();
+  await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = dataUrl; });
+  if (img.width <= maxW) return dataUrl;
+  const c = document.createElement('canvas');
+  c.width = maxW; c.height = Math.round(img.height * maxW / img.width);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.85);
+}
+async function mpSubir(file, nombre, maxW) {
+  const dataUrl = await new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(file); });
+  const chica = await mpRedimensionar(dataUrl, maxW);
+  return subirMediaPublica(chica, `${AcademiasDB.academiaId}/landing/${nombre}-${Date.now()}.jpg`);
+}
+window.mpImagen = async (inputEl, campo, maxW) => {
+  const f = inputEl.files && inputEl.files[0]; if (!f) return;
+  toast('Subiendo imagen…');
+  try { await mpUpdate({ [campo]: await mpSubir(f, campo, maxW) }); toast('✓ Imagen actualizada'); renderMiPagina(); }
+  catch (e) { toast('No se pudo subir: ' + (e.message || e)); }
+};
+window.mpFotos = async (inputEl) => {
+  const files = Array.from(inputEl.files || []).slice(0, 8); if (!files.length) return;
+  toast(`Subiendo ${files.length} foto(s)…`);
+  try {
+    const urls = [];
+    for (const f of files) urls.push(await mpSubir(f, 'foto', 1600));
+    await mpUpdate({ fotos: [...(MP.fotos || []), ...urls] });
+    toast('✓ Fotos agregadas'); renderMiPagina();
+  } catch (e) { toast('No se pudo subir: ' + (e.message || e)); }
+};
+window.mpQuitarFoto = async (i) => {
+  const fotos = [...(MP.fotos || [])]; fotos.splice(i, 1);
+  try { await mpUpdate({ fotos }); renderMiPagina(); } catch (e) { toast('No se pudo quitar: ' + (e.message || e)); }
+};
+window.mpSedeSet = (i, campo, valor) => { if (MP_SEDES[i]) MP_SEDES[i][campo] = valor; };
+window.mpAgregarSede = () => { MP_SEDES.push({ nombre: '', direccion: '', horarios: '', maps_url: '' }); renderMiPagina(); };
+window.mpQuitarSede = (i) => { MP_SEDES.splice(i, 1); renderMiPagina(); };
 
 // Los correos pegados desde WhatsApp/Excel suelen traer espacios o caracteres
 // invisibles (U+00A0, U+200B…): el navegador los rechaza con un aviso confuso
