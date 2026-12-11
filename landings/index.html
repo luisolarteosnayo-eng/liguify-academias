@@ -24,21 +24,35 @@ img{ max-width:100%; display:block; }
 .cta{ margin-left:auto; background:var(--c1); color:#fff; border:0; border-radius:10px; padding:10px 18px; font-weight:600; font-size:14px; cursor:pointer; text-decoration:none; }
 .cta:hover{ filter:brightness(1.08); }
 .hero{ background:var(--c2); color:#fff; }
-.hero .wrap{ padding:48px 16px 42px; display:grid; gap:10px; }
-.hero h1{ font-size:clamp(28px,5vw,42px); max-width:18ch; }
-.hero p{ color:#ffffffcc; font-size:16px; max-width:52ch; }
-.hero .cta{ margin:10px 0 0; justify-self:start; font-size:16px; padding:13px 26px; }
+.hero .wrap{ padding:52px 16px 46px; display:grid; gap:12px; justify-items:start; }
+.hero .heroLogo{ width:84px; height:84px; border-radius:18px; object-fit:cover; background:#fff; box-shadow:0 6px 24px rgba(0,0,0,.35); }
+.hero h1{ font-size:clamp(30px,5.4vw,46px); max-width:18ch; }
+.hero p{ color:#ffffffd9; font-size:16.5px; max-width:52ch; }
+.hero .cta{ margin:12px 0 0; font-size:17px; padding:15px 30px; box-shadow:0 6px 18px rgba(0,0,0,.3); }
+.badges{ display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+.badges span{ background:#ffffff1c; border:1px solid #ffffff38; color:#fff; border-radius:99px; padding:7px 14px; font-size:13px; font-weight:600; backdrop-filter:blur(4px); }
+.beneficios{ display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:12px; }
+.beneficio{ background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px 16px; font-size:14.5px; font-weight:500; display:flex; gap:10px; align-items:flex-start; }
+.beneficio::before{ content:"✓"; color:#fff; background:var(--c1); min-width:22px; height:22px; border-radius:99px; display:grid; place-items:center; font-size:13px; font-weight:800; }
+.bandcta{ margin-top:40px; background:var(--c1); color:#fff; }
+.bandcta .wrap{ padding:34px 16px; display:grid; gap:10px; justify-items:center; text-align:center; }
+.bandcta h2{ margin:0; font-size:clamp(20px,3.6vw,28px); max-width:26ch; }
+.bandcta p{ font-size:14px; color:#ffffffd9; }
+.bandcta a{ background:#fff; color:var(--c1); border-radius:10px; padding:13px 26px; font-weight:700; font-size:15.5px; text-decoration:none; }
 section{ padding:36px 0 6px; }
 .eyebrow{ font-size:11px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:var(--c1); margin-bottom:4px; }
 h2{ font-size:24px; margin-bottom:14px; }
-.galeria{ display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:10px; }
-.galeria img{ width:100%; height:170px; object-fit:cover; border-radius:12px; }
+.galeria{ display:grid; grid-template-columns:repeat(4,1fr); grid-auto-rows:150px; gap:10px; }
+.galeria img{ width:100%; height:100%; object-fit:cover; border-radius:12px; }
+.galeria img:first-child{ grid-column:span 2; grid-row:span 2; }
+@media (max-width:640px){ .galeria{ grid-template-columns:repeat(2,1fr); grid-auto-rows:130px; } }
 .sedes{ display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:12px; }
-.sede{ background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px 18px; }
+.sede{ background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px 18px; display:flex; flex-direction:column; }
 .sede h3{ font-size:16px; margin-bottom:4px; }
-.sede .dir{ font-size:13px; color:var(--muted); margin-bottom:8px; }
+.sede .dir{ font-size:13.5px; color:var(--muted); margin-bottom:8px; }
 .sede .hor{ font-size:13.5px; white-space:pre-line; }
-.sede a{ display:inline-block; margin-top:8px; font-size:13px; color:var(--c1); font-weight:600; text-decoration:none; }
+.sede .maps{ display:inline-block; margin-top:12px; align-self:flex-start; background:var(--c2); color:#fff; border-radius:9px; padding:9px 16px; font-size:13px; font-weight:700; text-decoration:none; }
+.sede .maps:hover{ filter:brightness(1.15); }
 .formbox{ background:#fff; border:2px solid var(--c1); border-radius:16px; padding:22px; max-width:560px; }
 .formbox .grid2{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
 label{ display:block; font-size:12.5px; font-weight:600; color:var(--muted); margin:10px 0 4px; }
@@ -80,9 +94,14 @@ const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const DEMO = qs.has('demo') ? {
   nombre: 'Tales Academy', slug: 'talesacademy', lema: 'Formamos jugadores, formamos personas',
   descripcion: 'Academia de fútbol formativo con metodología profesional, categorías desde los 4 años y sedes en toda la ciudad. Ven a tu clase de prueba.',
-  color_primario: '#0ea5e9', color_secundario: '#0c2d48', logo_url: '', portada_url: '',
+  color_primario: '#0ea5e9', color_secundario: '#0c2d48',
+  logo_url: 'https://picsum.photos/seed/logo/200', portada_url: 'https://picsum.photos/seed/cancha/1400/700',
   whatsapp: '51999888777', instagram: 'https://instagram.com/talesacademy', facebook: '', tiktok: '', youtube: '',
-  fotos: [], sedes_pub: [
+  beneficios: ['Metodología formativa por edades, desde los 4 años', 'Profesores con experiencia en menores',
+    'Torneos y campeonatos durante todo el año', 'Comunicación directa con los padres por WhatsApp'],
+  fotos: ['https://picsum.photos/seed/f1/800/600', 'https://picsum.photos/seed/f2/800/600',
+    'https://picsum.photos/seed/f3/800/600', 'https://picsum.photos/seed/f4/800/600'],
+  sedes_pub: [
     { nombre: 'San Miguel', direccion: 'Av. La Marina 2355, San Miguel', horarios: 'Lun/Mié/Vie 4-6pm · Sáb 9-11am', maps_url: 'https://maps.google.com' },
     { nombre: 'Surco', direccion: 'Av. El Polo 670, Surco', horarios: 'Mar/Jue 5-7pm · Sáb 3-5pm', maps_url: '' }],
 } : null;
@@ -122,6 +141,7 @@ function render(L) {
   const wa = String(L.whatsapp || '').replace(/\D/g, '');
   const fotos = Array.isArray(L.fotos) ? L.fotos : [];
   const sedes = Array.isArray(L.sedes_pub) ? L.sedes_pub : [];
+  const beneficios = Array.isArray(L.beneficios) ? L.beneficios : [];
   const redes = [['Instagram', L.instagram], ['Facebook', L.facebook], ['TikTok', L.tiktok], ['YouTube', L.youtube]]
     .filter(([, u]) => u);
   const ini = esc((L.nombre || 'A').trim()[0].toUpperCase());
@@ -133,11 +153,21 @@ function render(L) {
   </div></div>
   <div class="hero" ${L.portada_url ? `style="background:linear-gradient(rgba(12,20,35,.72),rgba(12,20,35,.72)),url('${esc(L.portada_url)}') center/cover"` : ''}>
     <div class="wrap">
+      ${L.logo_url ? `<img class="heroLogo" src="${esc(L.logo_url)}" alt="${esc(L.nombre)}">` : ''}
       <h1>${esc(L.lema || L.nombre)}</h1>
       ${L.descripcion ? `<p>${esc(L.descripcion)}</p>` : ''}
-      <a class="cta" href="#preinscripcion">✓ Preinscribir a mi hijo(a)</a>
+      <a class="cta" href="#preinscripcion">⚽ Reserva una clase de prueba</a>
+      <div class="badges">
+        ${sedes.length ? `<span>📍 ${sedes.length === 1 ? '1 sede' : sedes.length + ' sedes'}</span>` : ''}
+        <span>🧒 Categorías por edad</span>
+        <span>🏆 Torneos todo el año</span>
+      </div>
     </div>
   </div>
+  ${beneficios.length ? `<section><div class="wrap">
+    <div class="eyebrow">Por qué elegirnos</div><h2>Lo que tu hijo(a) encuentra aquí</h2>
+    <div class="beneficios">${beneficios.map((b) => `<div class="beneficio">${esc(b)}</div>`).join('')}</div>
+  </div></section>` : ''}
   ${fotos.length ? `<section><div class="wrap">
     <div class="eyebrow">Galería</div><h2>Así se vive la academia</h2>
     <div class="galeria">${fotos.map((f) => `<img src="${esc(f)}" alt="" loading="lazy">`).join('')}</div>
@@ -148,7 +178,7 @@ function render(L) {
       <div class="sede"><h3>📍 ${esc(s.nombre)}</h3>
         ${s.direccion ? `<div class="dir">${esc(s.direccion)}</div>` : ''}
         <div class="hor">${esc(s.horarios || '')}</div>
-        ${s.maps_url ? `<a href="${esc(s.maps_url)}" target="_blank" rel="noopener">Ver en el mapa →</a>` : ''}
+        ${s.maps_url ? `<a class="maps" href="${esc(s.maps_url)}" target="_blank" rel="noopener">📍 ¿Cómo llegar?</a>` : ''}
       </div>`).join('') || '<p style="color:var(--muted);font-size:14px">Consulta las sedes por WhatsApp.</p>'}
     </div>
   </div></section>
@@ -181,6 +211,11 @@ function render(L) {
     <div class="redes">${redes.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${n} ↗</a>`).join('')}</div>
   </div></section>` : ''}
   ${wa ? `<a class="wa-float" href="https://wa.me/${wa}?text=${encodeURIComponent('Hola, vi la página de ' + L.nombre + ' y quiero más información')}" target="_blank" rel="noopener">💬 WhatsApp</a>` : ''}
+  <div class="bandcta"><div class="wrap">
+    <h2>Su primera clase está a un paso ⚽</h2>
+    <p>Los cupos por categoría son limitados. Déjanos tus datos y te contactamos para coordinar el día.</p>
+    <a href="#preinscripcion">Reservar la clase de prueba</a>
+  </div></div>
   <footer><div class="wrap">
     <span>© ${new Date().getFullYear()} ${esc(L.nombre)}</span>
     <span>Página creada con <a href="https://liguify.com" target="_blank" rel="noopener">Liguify ⚽</a></span>
