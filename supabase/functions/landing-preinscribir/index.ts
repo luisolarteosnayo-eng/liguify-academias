@@ -8,8 +8,14 @@
 // ⚠ IMPORTANTE: DESACTIVAR "Verify JWT" en la configuración de la función
 // (el formulario es público: los padres no tienen sesión).
 //
-// Anti-spam: campo honeypot "web" (si llega lleno, es un bot: se descarta en
-// silencio), validación de formato, y dedupe por DNI+niño en 24h.
+// Anti-spam (en capas):
+// · Honeypot "web": si llega lleno, es un bot y se descarta en silencio.
+// · Validación de formato de todos los campos.
+// · Dedupe por DNI+niño en 24h.
+// · Límite por IP: máximo 5 preinscripciones por hora desde la misma IP.
+// · Cloudflare Turnstile (anti-robots): se ACTIVA al crear el secreto
+//   TURNSTILE_SECRET en Supabase → Edge Functions → Secrets. Sin el secreto,
+//   la función funciona igual con las demás capas.
 // ============================================================================
 
 const cors = {
@@ -41,6 +47,22 @@ Deno.serve(async (req) => {
     // Honeypot: un humano nunca llena este campo (está oculto en el form)
     if (String(p.web || '').trim()) return json({ ok: true });
 
+    const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || null;
+
+    // Turnstile (anti-robots): solo si el secreto está configurado
+    const TS_SECRET = Deno.env.get('TURNSTILE_SECRET') || '';
+    if (TS_SECRET) {
+      const tok = String(p.cf_token || '');
+      if (!tok) return json({ error: 'Completa la verificación anti-robots' }, 400);
+      const vr = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ secret: TS_SECRET, response: tok, ...(ip ? { remoteip: ip } : {}) }),
+      });
+      const vb = await vr.json().catch(() => ({ success: false }));
+      if (!vb.success) return json({ error: 'La verificación anti-robots falló. Recarga la página e inténtalo de nuevo.' }, 400);
+    }
+
     const limpia = (v: unknown, max = 120) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
     const slug = limpia(p.slug, 50).toLowerCase();
     const nino = limpia(p.nino_nombre);
@@ -63,6 +85,14 @@ Deno.serve(async (req) => {
     const [l] = await db('GET', `landings?slug=eq.${slug}&estado=eq.publicado&select=id,academia_id,nombre`);
     if (!l) return json({ error: 'La página de la academia no está disponible' }, 404);
 
+    // Límite por IP: máximo 5 preinscripciones por hora desde la misma IP
+    if (ip) {
+      const hace1h = new Date(Date.now() - 3600 * 1000).toISOString();
+      const porIp = await db('GET',
+        `preinscripciones?ip=eq.${encodeURIComponent(ip)}&created_at=gte.${hace1h}&select=id&limit=5`);
+      if (porIp.length >= 5) return json({ error: 'Demasiados envíos desde esta conexión. Inténtalo más tarde.' }, 429);
+    }
+
     // Dedupe: la misma preinscripción (DNI + niño) en las últimas 24h no se duplica
     const hace24 = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
     const repetidas = await db('GET',
@@ -72,7 +102,7 @@ Deno.serve(async (req) => {
     await db('POST', 'preinscripciones', {
       landing_id: l.id, academia_id: l.academia_id, slug,
       nino_nombre: nino, nino_fecha_nacimiento: fnac, sede: sede || null,
-      padre_nombre: padre, padre_dni: dni, telefono: tel, email,
+      padre_nombre: padre, padre_dni: dni, telefono: tel, email, ip,
     });
     return json({ ok: true });
   } catch (err) {

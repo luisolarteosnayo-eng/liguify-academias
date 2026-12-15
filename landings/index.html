@@ -84,6 +84,10 @@ footer a{ color:#fff; font-weight:600; text-decoration:none; }
 // publicado con la anon key (RLS: solo estado publicado es visible) y envía
 // la preinscripción a la edge function landing-preinscribir.
 // ===========================================================================
+// Anti-robots Cloudflare Turnstile: pegar aquí la SITE KEY (pública) del
+// widget creado en el panel de Cloudflare. Vacía = el formulario funciona
+// solo con honeypot + límite por IP (el secreto va en Supabase, no aquí).
+const TS_SITEKEY = '';
 const SB_URL = 'https://bpsczjjomgzhnjxnzmhj.supabase.co';
 const SB_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJwc2N6ampvbWd6aG5qeG56bWhqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI1MDg5MTgsImV4cCI6MjA5ODA4NDkxOH0.3O92Q-3xxdCmF1LStCQrlCtz1s_EfdlayXnL_mEElOw';
 const qs = new URLSearchParams(location.search);
@@ -201,6 +205,7 @@ function render(L) {
       <label>Correo electrónico *</label>
       <input id="f_email" type="email" required maxlength="120" placeholder="correo@ejemplo.com">
       <input class="hp" id="f_web" tabindex="-1" autocomplete="off" placeholder="web">
+      <div id="ts_box" style="margin-top:14px"></div>
       <button class="enviar" id="btnEnviar" type="submit">Enviar preinscripción</button>
       <div class="aviso" id="aviso"></div>
       <p style="margin-top:10px;font-size:11.5px;color:var(--muted)">Al enviar aceptas que la academia te contacte por WhatsApp o correo para coordinar la clase.</p>
@@ -221,6 +226,15 @@ function render(L) {
     <span>Página creada con <a href="https://liguify.com" target="_blank" rel="noopener">Liguify ⚽</a></span>
   </div></footer>`;
 
+  // Turnstile: se carga solo si hay site key (invisible para la mayoría de humanos)
+  if (TS_SITEKEY && !DEMO) {
+    const s = document.createElement('script');
+    s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    s.async = true;
+    s.onload = () => window.turnstile && turnstile.render('#ts_box', { sitekey: TS_SITEKEY, theme: 'light' });
+    document.head.appendChild(s);
+  }
+
   document.getElementById('form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const v = (id) => document.getElementById(id).value.trim();
@@ -234,7 +248,8 @@ function render(L) {
           headers: { 'Content-Type': 'application/json', apikey: SB_ANON, Authorization: `Bearer ${SB_ANON}` },
           body: JSON.stringify({ slug, nino_nombre: v('f_nino'), nino_fecha_nacimiento: v('f_fnac'),
             sede: v('f_sede'), padre_nombre: v('f_padre'), padre_dni: v('f_dni'),
-            telefono: v('f_tel'), email: v('f_email'), web: v('f_web') }),
+            telefono: v('f_tel'), email: v('f_email'), web: v('f_web'),
+            cf_token: (window.turnstile && turnstile.getResponse()) || '' }),
         });
         const b = await r.json().catch(() => null);
         if (!r.ok || (b && b.error)) throw new Error((b && b.error) || 'No se pudo enviar. Inténtalo de nuevo.');
@@ -243,10 +258,12 @@ function render(L) {
       av.textContent = '✓ ¡Preinscripción recibida! La academia te contactará muy pronto para coordinar la clase.';
       if (window.fbq) fbq('track', 'Lead', { content_name: slug });
       document.getElementById('form').reset();
+      if (window.turnstile) try { turnstile.reset(); } catch (e2) {}
       btn.textContent = 'Enviar otra preinscripción';
     } catch (err) {
       av.className = 'aviso err';
       av.textContent = '⚠ ' + (err.message || 'No se pudo enviar. Inténtalo de nuevo.');
+      if (window.turnstile) try { turnstile.reset(); } catch (e2) {}   // el token es de un solo uso
       btn.textContent = 'Enviar preinscripción';
     } finally { btn.disabled = false; }
   });

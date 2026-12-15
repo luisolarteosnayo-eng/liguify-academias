@@ -41,6 +41,9 @@ alter table academias.landings add column if not exists fb_pixel text;
 -- Beneficios ("Por qué elegirnos"): lista de textos cortos con ✓ en la página
 alter table academias.landings add column if not exists beneficios jsonb not null default '[]';
 
+-- IP de origen de cada preinscripción (límite anti-spam por IP en la función)
+alter table academias.preinscripciones add column if not exists ip text;
+
 -- Sembrar beneficios estándar en landings que aún no los editaron (texto libre, editable)
 update academias.landings set beneficios = '[
   "Metodología formativa por edades, desde los 4 años",
