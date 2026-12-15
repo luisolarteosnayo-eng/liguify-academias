@@ -38,18 +38,18 @@ alter table academias.landings enable row level security;
 -- aquí: nivel club. La página lo inyecta y dispara PageView + Lead.
 alter table academias.landings add column if not exists fb_pixel text;
 
--- Beneficios ("Por qué elegirnos"): lista de textos cortos con ✓ en la página
+-- Beneficios ("Por qué elegirnos"): tarjetas {titulo, texto, img} con foto de
+-- fondo en la página (los antiguos de texto simple siguen siendo compatibles)
 alter table academias.landings add column if not exists beneficios jsonb not null default '[]';
 
 -- IP de origen de cada preinscripción (límite anti-spam por IP en la función)
 alter table academias.preinscripciones add column if not exists ip text;
 
--- Sembrar beneficios estándar en landings que aún no los editaron (texto libre, editable)
+-- Sembrar beneficios estándar en landings que aún no los editaron (editables en la app)
 update academias.landings set beneficios = '[
-  "Metodología formativa por edades, desde los 4 años",
-  "Profesores con experiencia en menores",
-  "Torneos y campeonatos durante todo el año",
-  "Comunicación directa con los padres por WhatsApp"]'::jsonb
+  {"titulo": "Metodología formativa", "texto": "Entrena con una metodología profesional por edades, desde los 4 años.", "img": ""},
+  {"titulo": "Profesores con experiencia", "texto": "Todas las clases son dirigidas por profesores especializados en menores.", "img": ""},
+  {"titulo": "Torneos todo el año", "texto": "Participamos en torneos y campeonatos durante todo el año.", "img": ""}]'::jsonb
 where beneficios = '[]'::jsonb;
 
 create table if not exists academias.preinscripciones (

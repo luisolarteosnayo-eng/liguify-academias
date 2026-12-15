@@ -8780,7 +8780,7 @@ async function _consumeSSO(A) {
 // ---------- 🌐 Mi página web (landing pública del club en liguify.com/{slug}) ----------
 // La tabla academias.landings NO pasa por el motor de sync: lectura y guardado
 // directos en Supabase. Las imágenes van al bucket público academias-media.
-let MP = null, MP_SEDES = [];
+let MP = null, MP_SEDES = [], MP_BENEFS = [];
 SCREENS.mipagina = () => {
   el('content').innerHTML = '<p class="p-6 text-sm text-slate-400">Cargando tu página…</p>';
   cargarMiPagina();
@@ -8795,6 +8795,9 @@ async function cargarMiPagina() {
     if (error) throw error;
     MP = (data && data[0]) || null;
     if (MP) MP_SEDES = Array.isArray(MP.sedes_pub) ? JSON.parse(JSON.stringify(MP.sedes_pub)) : [];
+    // Beneficios antiguos eran texto simple; ahora son tarjetas {titulo, texto, img}
+    if (MP) MP_BENEFS = (Array.isArray(MP.beneficios) ? MP.beneficios : [])
+      .map((b) => typeof b === 'string' ? { titulo: '', texto: b, img: '' } : { titulo: b.titulo || '', texto: b.texto || '', img: b.img || '' });
     renderMiPagina();
   } catch (e) {
     el('content').innerHTML = `<p class="p-6 text-sm text-rose-600">No se pudo cargar la página: ${(e && e.message) || e}</p>`;
@@ -8903,8 +8906,24 @@ function renderMiPagina() {
 
     <div class="rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
       <h3 class="font-bold mb-1">Por qué elegirnos</h3>
-      <p class="text-xs text-slate-400 mb-2">Un beneficio por línea; salen con ✓ en la página.</p>
-      <textarea id="mp_beneficios" rows="4" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">${esc((MP.beneficios || []).join('\n'))}</textarea>
+      <p class="text-xs text-slate-400 mb-3">Tarjetas con foto de fondo, título y texto. La foto es opcional: sin foto, la tarjeta sale con los colores del club.</p>
+      ${MP_BENEFS.map((b, i) => `
+      <div class="mb-3 rounded-lg ring-1 ring-slate-200 p-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block text-[11px] font-medium text-slate-500 mb-0.5">Título</label>
+            <input value="${esc(b.titulo || '')}" oninput="mpBenefSet(${i},'titulo',this.value)" placeholder="ENTRENADORES CON EXPERIENCIA" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"></div>
+          <div><label class="block text-[11px] font-medium text-slate-500 mb-0.5">Texto</label>
+            <input value="${esc(b.texto || '')}" oninput="mpBenefSet(${i},'texto',this.value)" placeholder="Todos nuestros profesores son..." class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"></div>
+        </div>
+        <div class="mt-2 flex items-center gap-3">
+          ${b.img ? `<img src="${esc(b.img)}" class="h-14 w-20 rounded-lg ring-1 ring-slate-200 object-cover">` : ''}
+          <label class="cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium text-indigo-700 ring-1 ring-indigo-300 hover:bg-indigo-50">🖼 ${b.img ? 'Cambiar' : 'Subir'} foto
+            <input type="file" accept="image/*" class="hidden" onchange="mpBenefImagen(this,${i})"></label>
+          ${b.img ? `<button onclick="mpBenefQuitarImg(${i})" class="text-xs text-rose-600 hover:underline">Quitar foto</button>` : ''}
+          <button onclick="mpQuitarBenef(${i})" class="ml-auto text-xs text-rose-600 hover:underline">Quitar tarjeta</button>
+        </div>
+      </div>`).join('')}
+      <button onclick="mpAgregarBenef()" class="rounded-lg px-3 py-1.5 text-xs font-medium text-indigo-700 ring-1 ring-indigo-300 hover:bg-indigo-50">+ Agregar tarjeta</button>
     </div>
 
     <div class="rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
@@ -8944,7 +8963,8 @@ window.guardarMiPagina = async () => {
       color_primario: val('mp_c1'), color_secundario: val('mp_c2'),
       whatsapp: val('mp_wa'), instagram: val('mp_ig'), facebook: val('mp_fb'),
       tiktok: val('mp_tk'), youtube: val('mp_yt'), fb_pixel: val('mp_px').replace(/\D/g, ''),
-      beneficios: val('mp_beneficios').split('\n').map((x) => x.trim()).filter(Boolean),
+      beneficios: MP_BENEFS.map((b) => ({ titulo: (b.titulo || '').trim(), texto: (b.texto || '').trim(), img: b.img || '' }))
+        .filter((b) => b.titulo || b.texto || b.img),
       sedes_pub: MP_SEDES.filter((s) => (s.nombre || '').trim()),
     });
     toast('💾 Página guardada' + (MP.estado === 'publicado' ? ' · los cambios ya están en vivo' : ''));
@@ -9006,6 +9026,24 @@ window.mpSedeQuitarImg = async (i) => {
   if (!MP_SEDES[i]) return;
   delete MP_SEDES[i].horarios_img;
   try { await mpUpdate({ sedes_pub: MP_SEDES }); renderMiPagina(); }
+  catch (e) { toast('No se pudo quitar: ' + (e.message || e)); }
+};
+window.mpBenefSet = (i, campo, valor) => { if (MP_BENEFS[i]) MP_BENEFS[i][campo] = valor; };
+window.mpAgregarBenef = () => { MP_BENEFS.push({ titulo: '', texto: '', img: '' }); renderMiPagina(); };
+window.mpQuitarBenef = (i) => { MP_BENEFS.splice(i, 1); renderMiPagina(); };
+window.mpBenefImagen = async (inputEl, i) => {
+  const f = inputEl.files && inputEl.files[0]; if (!f || !MP_BENEFS[i]) return;
+  toast('Subiendo foto…');
+  try {
+    MP_BENEFS[i].img = await mpSubir(f, `benef${i}`, 1000);
+    await mpUpdate({ beneficios: MP_BENEFS });
+    toast('✓ Foto actualizada'); renderMiPagina();
+  } catch (e) { toast('No se pudo subir: ' + (e.message || e)); }
+};
+window.mpBenefQuitarImg = async (i) => {
+  if (!MP_BENEFS[i]) return;
+  MP_BENEFS[i].img = '';
+  try { await mpUpdate({ beneficios: MP_BENEFS }); renderMiPagina(); }
   catch (e) { toast('No se pudo quitar: ' + (e.message || e)); }
 };
 window.mpAgregarSede = () => { MP_SEDES.push({ nombre: '', direccion: '', horarios: '', maps_url: '' }); renderMiPagina(); };
