@@ -8856,19 +8856,21 @@ function renderMiPagina() {
           ${MP.logo_url ? `<img src="${esc(MP.logo_url)}" class="h-20 w-20 rounded-xl object-cover ring-1 ring-slate-200 mb-2">` : '<div class="h-20 w-20 rounded-xl bg-slate-100 grid place-items-center text-slate-400 text-xs mb-2">sin logo</div>'}
           <label class="inline-block cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium text-indigo-700 ring-1 ring-indigo-300 hover:bg-indigo-50">Subir logo
             <input type="file" accept="image/*" class="hidden" onchange="mpImagen(this, 'logo_url', 500)"></label>
+          <p class="mt-1 text-[11px] text-slate-400">Cuadrado · ideal 500×500 px · PNG con fondo transparente.</p>
         </div>
         <div>
           <div class="text-xs font-medium text-slate-500 mb-1">Foto de portada (horizontal)</div>
           ${MP.portada_url ? `<img src="${esc(MP.portada_url)}" class="h-20 w-full rounded-xl object-cover ring-1 ring-slate-200 mb-2">` : '<div class="h-20 w-full rounded-xl bg-slate-100 grid place-items-center text-slate-400 text-xs mb-2">sin portada</div>'}
           <label class="inline-block cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium text-indigo-700 ring-1 ring-indigo-300 hover:bg-indigo-50">Subir portada
             <input type="file" accept="image/*" class="hidden" onchange="mpImagen(this, 'portada_url', 1600)"></label>
+          <p class="mt-1 text-[11px] text-slate-400">Horizontal · ideal 1600×700 px. En celular se recorta por los lados: centra lo importante y evita flyers con texto en los bordes.</p>
         </div>
       </div>
     </div>
 
     <div class="rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
       <h3 class="font-bold mb-1">Galería (3 o 4 fotos del club)</h3>
-      <p class="text-xs text-slate-400 mb-3">La primera foto sale grande. Usa fotos horizontales de entrenamientos, equipos y celebraciones.</p>
+      <p class="text-xs text-slate-400 mb-3">La primera foto sale grande. Usa fotos horizontales de entrenamientos, equipos y celebraciones · ideal 800×600 px (4:3), sin texto encima.</p>
       <div class="flex flex-wrap gap-3">
         ${(MP.fotos || []).map((f, i) => `
           <div class="relative">
@@ -8882,7 +8884,7 @@ function renderMiPagina() {
 
     <div class="rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
       <h3 class="font-bold mb-1">Sedes en la página</h3>
-      <p class="text-xs text-slate-400 mb-3">El link de Maps se copia de Google Maps → Compartir → Copiar vínculo. En la página sale como el botón "📍 ¿Cómo llegar?".</p>
+      <p class="text-xs text-slate-400 mb-3">El link de Maps se copia de Google Maps → Compartir → Copiar vínculo. En la página sale como el botón "📍 ¿Cómo llegar?". La imagen de horarios se muestra completa, sin recorte: cualquier tamaño sirve si el texto es legible (ideal 900–1200 px de ancho).</p>
       ${MP_SEDES.map((s, i) => `
       <div class="mb-3 rounded-lg ring-1 ring-slate-200 p-3">
         <div class="grid grid-cols-2 gap-3">
@@ -8908,7 +8910,7 @@ function renderMiPagina() {
 
     <div class="rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
       <h3 class="font-bold mb-1">Por qué elegirnos</h3>
-      <p class="text-xs text-slate-400 mb-3">Tarjetas con foto de fondo, título y texto. La foto es opcional: sin foto, la tarjeta sale con los colores del club.</p>
+      <p class="text-xs text-slate-400 mb-3">Tarjetas con foto de fondo, título y texto. La foto es opcional: sin foto, la tarjeta sale con los colores del club. Foto vertical · ideal 700×900 px, con lo importante al centro-arriba (el texto va abajo). Evita flyers con texto: se recortan en celular.</p>
       ${MP_BENEFS.map((b, i) => `
       <div class="mb-3 rounded-lg ring-1 ring-slate-200 p-3">
         <div class="grid grid-cols-2 gap-3">
@@ -8930,7 +8932,7 @@ function renderMiPagina() {
 
     <div class="rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
       <h3 class="font-bold mb-1">Nuestros profesores</h3>
-      <p class="text-xs text-slate-400 mb-3">Tarjetas con foto (vertical, tipo retrato), nombre, cargo y una reseña corta. Sin foto, sale la inicial del nombre con los colores del club.</p>
+      <p class="text-xs text-slate-400 mb-3">Tarjetas con foto (vertical, tipo retrato · ideal 600×750 px, mismo encuadre para todos), nombre, cargo y una reseña corta. Sin foto, sale la inicial del nombre con los colores del club.</p>
       ${MP_PROFES.map((p, i) => `
       <div class="mb-3 rounded-lg ring-1 ring-slate-200 p-3">
         <div class="grid grid-cols-2 gap-3">
