@@ -51,6 +51,10 @@ h2{ font-size:24px; margin-bottom:14px; }
 .sede h3{ font-size:16px; margin-bottom:4px; }
 .sede .dir{ font-size:13.5px; color:var(--muted); margin-bottom:8px; }
 .sede .hor{ font-size:13.5px; white-space:pre-line; }
+.sede .horimg{ margin-top:10px; width:100%; border-radius:10px; border:1px solid var(--line); cursor:zoom-in; }
+.lightbox{ display:none; position:fixed; inset:0; z-index:60; background:rgba(0,0,0,.88); align-items:center; justify-content:center; padding:18px; cursor:zoom-out; }
+.lightbox.abierto{ display:flex; }
+.lightbox img{ max-width:100%; max-height:100%; border-radius:12px; }
 .sede .maps{ display:inline-block; margin-top:12px; align-self:flex-start; background:var(--c2); color:#fff; border-radius:9px; padding:9px 16px; font-size:13px; font-weight:700; text-decoration:none; }
 .sede .maps:hover{ filter:brightness(1.15); }
 .formbox{ background:#fff; border:2px solid var(--c1); border-radius:16px; padding:22px; max-width:560px; }
@@ -95,6 +99,20 @@ const slug = (qs.get('a') || location.pathname.replace(/^\/(landings\/?)?/, '').
   .toLowerCase().replace(/[^a-z0-9-]/g, '');
 const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// Visor de imagen a pantalla completa (horarios de sede): clic para cerrar
+window.verImagen = (src) => {
+  let lb = document.getElementById('lightbox');
+  if (!lb) {
+    lb = document.createElement('div');
+    lb.id = 'lightbox'; lb.className = 'lightbox';
+    lb.innerHTML = '<img alt="">';
+    lb.onclick = () => lb.classList.remove('abierto');
+    document.body.appendChild(lb);
+  }
+  lb.querySelector('img').src = src;
+  lb.classList.add('abierto');
+};
+
 const DEMO = qs.has('demo') ? {
   nombre: 'Tales Academy', slug: 'talesacademy', lema: 'Formamos jugadores, formamos personas',
   descripcion: 'Academia de fútbol formativo con metodología profesional, categorías desde los 4 años y sedes en toda la ciudad. Ven a tu clase de prueba.',
@@ -106,7 +124,7 @@ const DEMO = qs.has('demo') ? {
   fotos: ['https://picsum.photos/seed/f1/800/600', 'https://picsum.photos/seed/f2/800/600',
     'https://picsum.photos/seed/f3/800/600', 'https://picsum.photos/seed/f4/800/600'],
   sedes_pub: [
-    { nombre: 'San Miguel', direccion: 'Av. La Marina 2355, San Miguel', horarios: 'Lun/Mié/Vie 4-6pm · Sáb 9-11am', maps_url: 'https://maps.google.com' },
+    { nombre: 'San Miguel', direccion: 'Av. La Marina 2355, San Miguel', horarios: 'Lun/Mié/Vie 4-6pm · Sáb 9-11am', maps_url: 'https://maps.google.com', horarios_img: 'https://picsum.photos/seed/horarios/900/500' },
     { nombre: 'Surco', direccion: 'Av. El Polo 670, Surco', horarios: 'Mar/Jue 5-7pm · Sáb 3-5pm', maps_url: '' }],
 } : null;
 
@@ -182,6 +200,7 @@ function render(L) {
       <div class="sede"><h3>📍 ${esc(s.nombre)}</h3>
         ${s.direccion ? `<div class="dir">${esc(s.direccion)}</div>` : ''}
         <div class="hor">${esc(s.horarios || '')}</div>
+        ${s.horarios_img ? `<img class="horimg" src="${esc(s.horarios_img)}" alt="Horarios ${esc(s.nombre || '')}" loading="lazy" onclick="verImagen(this.src)" title="Clic para ampliar">` : ''}
         ${s.maps_url ? `<a class="maps" href="${esc(s.maps_url)}" target="_blank" rel="noopener">📍 ¿Cómo llegar?</a>` : ''}
       </div>`).join('') || '<p style="color:var(--muted);font-size:14px">Consulta las sedes por WhatsApp.</p>'}
     </div>

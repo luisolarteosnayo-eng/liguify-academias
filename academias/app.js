@@ -8890,7 +8890,13 @@ function renderMiPagina() {
           <div><label class="block text-[11px] font-medium text-slate-500 mb-0.5">Link de Google Maps</label>
             <input value="${esc(s.maps_url || '')}" oninput="mpSedeSet(${i},'maps_url',this.value)" placeholder="https://maps.app.goo.gl/..." class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"></div>
         </div>
-        <button onclick="mpQuitarSede(${i})" class="mt-2 text-xs text-rose-600 hover:underline">Quitar sede</button>
+        <div class="mt-2 flex items-center gap-3">
+          ${s.horarios_img ? `<img src="${esc(s.horarios_img)}" class="h-14 rounded-lg ring-1 ring-slate-200 object-cover cursor-pointer" onclick="window.open('${esc(s.horarios_img)}','_blank')" title="Ver imagen">` : ''}
+          <label class="cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium text-indigo-700 ring-1 ring-indigo-300 hover:bg-indigo-50">🕐 ${s.horarios_img ? 'Cambiar' : 'Subir'} imagen de horarios
+            <input type="file" accept="image/*" class="hidden" onchange="mpSedeImagen(this,${i})"></label>
+          ${s.horarios_img ? `<button onclick="mpSedeQuitarImg(${i})" class="text-xs text-rose-600 hover:underline">Quitar imagen</button>` : ''}
+          <button onclick="mpQuitarSede(${i})" class="ml-auto text-xs text-rose-600 hover:underline">Quitar sede</button>
+        </div>
       </div>`).join('')}
       <button onclick="mpAgregarSede()" class="rounded-lg px-3 py-1.5 text-xs font-medium text-indigo-700 ring-1 ring-indigo-300 hover:bg-indigo-50">+ Agregar sede</button>
     </div>
@@ -8987,6 +8993,21 @@ window.mpQuitarFoto = async (i) => {
   try { await mpUpdate({ fotos }); renderMiPagina(); } catch (e) { toast('No se pudo quitar: ' + (e.message || e)); }
 };
 window.mpSedeSet = (i, campo, valor) => { if (MP_SEDES[i]) MP_SEDES[i][campo] = valor; };
+window.mpSedeImagen = async (inputEl, i) => {
+  const f = inputEl.files && inputEl.files[0]; if (!f || !MP_SEDES[i]) return;
+  toast('Subiendo imagen de horarios…');
+  try {
+    MP_SEDES[i].horarios_img = await mpSubir(f, `horarios-sede${i}`, 1200);
+    await mpUpdate({ sedes_pub: MP_SEDES });
+    toast('✓ Imagen de horarios actualizada'); renderMiPagina();
+  } catch (e) { toast('No se pudo subir: ' + (e.message || e)); }
+};
+window.mpSedeQuitarImg = async (i) => {
+  if (!MP_SEDES[i]) return;
+  delete MP_SEDES[i].horarios_img;
+  try { await mpUpdate({ sedes_pub: MP_SEDES }); renderMiPagina(); }
+  catch (e) { toast('No se pudo quitar: ' + (e.message || e)); }
+};
 window.mpAgregarSede = () => { MP_SEDES.push({ nombre: '', direccion: '', horarios: '', maps_url: '' }); renderMiPagina(); };
 window.mpQuitarSede = (i) => { MP_SEDES.splice(i, 1); renderMiPagina(); };
 
