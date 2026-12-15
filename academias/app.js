@@ -8780,7 +8780,7 @@ async function _consumeSSO(A) {
 // ---------- 🌐 Mi página web (landing pública del club en liguify.com/{slug}) ----------
 // La tabla academias.landings NO pasa por el motor de sync: lectura y guardado
 // directos en Supabase. Las imágenes van al bucket público academias-media.
-let MP = null, MP_SEDES = [], MP_BENEFS = [];
+let MP = null, MP_SEDES = [], MP_BENEFS = [], MP_PROFES = [];
 SCREENS.mipagina = () => {
   el('content').innerHTML = '<p class="p-6 text-sm text-slate-400">Cargando tu página…</p>';
   cargarMiPagina();
@@ -8798,6 +8798,8 @@ async function cargarMiPagina() {
     // Beneficios antiguos eran texto simple; ahora son tarjetas {titulo, texto, img}
     if (MP) MP_BENEFS = (Array.isArray(MP.beneficios) ? MP.beneficios : [])
       .map((b) => typeof b === 'string' ? { titulo: '', texto: b, img: '' } : { titulo: b.titulo || '', texto: b.texto || '', img: b.img || '' });
+    if (MP) MP_PROFES = (Array.isArray(MP.profesores) ? MP.profesores : [])
+      .map((p) => ({ nombre: p.nombre || '', cargo: p.cargo || '', texto: p.texto || '', img: p.img || '' }));
     renderMiPagina();
   } catch (e) {
     el('content').innerHTML = `<p class="p-6 text-sm text-rose-600">No se pudo cargar la página: ${(e && e.message) || e}</p>`;
@@ -8927,6 +8929,30 @@ function renderMiPagina() {
     </div>
 
     <div class="rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
+      <h3 class="font-bold mb-1">Nuestros profesores</h3>
+      <p class="text-xs text-slate-400 mb-3">Tarjetas con foto (vertical, tipo retrato), nombre, cargo y una reseña corta. Sin foto, sale la inicial del nombre con los colores del club.</p>
+      ${MP_PROFES.map((p, i) => `
+      <div class="mb-3 rounded-lg ring-1 ring-slate-200 p-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="block text-[11px] font-medium text-slate-500 mb-0.5">Nombre</label>
+            <input value="${esc(p.nombre || '')}" oninput="mpProfeSet(${i},'nombre',this.value)" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"></div>
+          <div><label class="block text-[11px] font-medium text-slate-500 mb-0.5">Cargo</label>
+            <input value="${esc(p.cargo || '')}" oninput="mpProfeSet(${i},'cargo',this.value)" placeholder="Director deportivo / Profesor cat. 2012" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"></div>
+        </div>
+        <div class="mt-2"><label class="block text-[11px] font-medium text-slate-500 mb-0.5">Reseña (opcional)</label>
+          <input value="${esc(p.texto || '')}" oninput="mpProfeSet(${i},'texto',this.value)" placeholder="Ex jugador profesional, 15 años formando menores" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"></div>
+        <div class="mt-2 flex items-center gap-3">
+          ${p.img ? `<img src="${esc(p.img)}" class="h-14 w-11 rounded-lg ring-1 ring-slate-200 object-cover">` : ''}
+          <label class="cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium text-indigo-700 ring-1 ring-indigo-300 hover:bg-indigo-50">🖼 ${p.img ? 'Cambiar' : 'Subir'} foto
+            <input type="file" accept="image/*" class="hidden" onchange="mpProfeImagen(this,${i})"></label>
+          ${p.img ? `<button onclick="mpProfeQuitarImg(${i})" class="text-xs text-rose-600 hover:underline">Quitar foto</button>` : ''}
+          <button onclick="mpQuitarProfe(${i})" class="ml-auto text-xs text-rose-600 hover:underline">Quitar profesor</button>
+        </div>
+      </div>`).join('')}
+      <button onclick="mpAgregarProfe()" class="rounded-lg px-3 py-1.5 text-xs font-medium text-indigo-700 ring-1 ring-indigo-300 hover:bg-indigo-50">+ Agregar profesor</button>
+    </div>
+
+    <div class="rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
       <h3 class="font-bold mb-2">Contacto, redes y medición</h3>
       ${lab('WhatsApp (con 51, ej. 51999888777) — botón flotante de la página')}${inp('mp_wa', MP.whatsapp)}
       <div class="grid grid-cols-2 gap-x-4">
@@ -8965,6 +8991,8 @@ window.guardarMiPagina = async () => {
       tiktok: val('mp_tk'), youtube: val('mp_yt'), fb_pixel: val('mp_px').replace(/\D/g, ''),
       beneficios: MP_BENEFS.map((b) => ({ titulo: (b.titulo || '').trim(), texto: (b.texto || '').trim(), img: b.img || '' }))
         .filter((b) => b.titulo || b.texto || b.img),
+      profesores: MP_PROFES.map((p) => ({ nombre: (p.nombre || '').trim(), cargo: (p.cargo || '').trim(), texto: (p.texto || '').trim(), img: p.img || '' }))
+        .filter((p) => p.nombre || p.cargo || p.img),
       sedes_pub: MP_SEDES.filter((s) => (s.nombre || '').trim()),
     });
     toast('💾 Página guardada' + (MP.estado === 'publicado' ? ' · los cambios ya están en vivo' : ''));
@@ -9044,6 +9072,24 @@ window.mpBenefQuitarImg = async (i) => {
   if (!MP_BENEFS[i]) return;
   MP_BENEFS[i].img = '';
   try { await mpUpdate({ beneficios: MP_BENEFS }); renderMiPagina(); }
+  catch (e) { toast('No se pudo quitar: ' + (e.message || e)); }
+};
+window.mpProfeSet = (i, campo, valor) => { if (MP_PROFES[i]) MP_PROFES[i][campo] = valor; };
+window.mpAgregarProfe = () => { MP_PROFES.push({ nombre: '', cargo: '', texto: '', img: '' }); renderMiPagina(); };
+window.mpQuitarProfe = (i) => { MP_PROFES.splice(i, 1); renderMiPagina(); };
+window.mpProfeImagen = async (inputEl, i) => {
+  const f = inputEl.files && inputEl.files[0]; if (!f || !MP_PROFES[i]) return;
+  toast('Subiendo foto…');
+  try {
+    MP_PROFES[i].img = await mpSubir(f, `profe${i}`, 800);
+    await mpUpdate({ profesores: MP_PROFES });
+    toast('✓ Foto actualizada'); renderMiPagina();
+  } catch (e) { toast('No se pudo subir: ' + (e.message || e)); }
+};
+window.mpProfeQuitarImg = async (i) => {
+  if (!MP_PROFES[i]) return;
+  MP_PROFES[i].img = '';
+  try { await mpUpdate({ profesores: MP_PROFES }); renderMiPagina(); }
   catch (e) { toast('No se pudo quitar: ' + (e.message || e)); }
 };
 window.mpAgregarSede = () => { MP_SEDES.push({ nombre: '', direccion: '', horarios: '', maps_url: '' }); renderMiPagina(); };

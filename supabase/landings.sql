@@ -45,6 +45,9 @@ alter table academias.landings add column if not exists beneficios jsonb not nul
 -- IP de origen de cada preinscripción (límite anti-spam por IP en la función)
 alter table academias.preinscripciones add column if not exists ip text;
 
+-- Profesores ("Nuestros profesores"): tarjetas {nombre, cargo, texto, img}
+alter table academias.landings add column if not exists profesores jsonb not null default '[]';
+
 -- Sembrar beneficios estándar en landings que aún no los editaron (editables en la app)
 update academias.landings set beneficios = '[
   {"titulo": "Metodología formativa", "texto": "Entrena con una metodología profesional por edades, desde los 4 años.", "img": ""},
