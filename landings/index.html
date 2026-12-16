@@ -201,7 +201,7 @@ function render(L) {
       ${L.logo_url ? `<img class="heroLogo" src="${esc(L.logo_url)}" alt="${esc(L.nombre)}">` : ''}
       <h1>${esc(L.lema || L.nombre)}</h1>
       ${L.descripcion ? `<p>${esc(L.descripcion)}</p>` : ''}
-      <a class="cta" href="#preinscripcion">⚽ Reserva una clase de prueba</a>
+      <a class="cta" href="#preinscripcion">${esc(L.cta_texto || '⚽ Reserva una clase de prueba')}</a>
       <div class="badges">
         ${sedes.length ? `<span>📍 ${sedes.length === 1 ? '1 sede' : sedes.length + ' sedes'}</span>` : ''}
         <span>🧒 Categorías por edad</span>

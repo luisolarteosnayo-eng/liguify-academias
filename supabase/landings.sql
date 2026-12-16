@@ -48,6 +48,9 @@ alter table academias.preinscripciones add column if not exists ip text;
 -- Profesores ("Nuestros profesores"): tarjetas {nombre, cargo, texto, img}
 alter table academias.landings add column if not exists profesores jsonb not null default '[]';
 
+-- Texto del botón principal (CTA) de la portada; vacío = "⚽ Reserva una clase de prueba"
+alter table academias.landings add column if not exists cta_texto text;
+
 -- Sembrar beneficios estándar en landings que aún no los editaron (editables en la app)
 update academias.landings set beneficios = '[
   {"titulo": "Metodología formativa", "texto": "Entrena con una metodología profesional por edades, desde los 4 años.", "img": ""},

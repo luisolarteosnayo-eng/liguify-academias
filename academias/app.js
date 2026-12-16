@@ -8844,6 +8844,7 @@ function renderMiPagina() {
       ${lab('Nombre del club (como lo ven los padres)')}${inp('mp_nombre', MP.nombre)}
       ${lab('Lema (el título grande de la página)')}${inp('mp_lema', MP.lema, 'Formamos jugadores, formamos personas')}
       ${lab('Descripción corta')}<textarea id="mp_desc" rows="2" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">${esc(MP.descripcion || '')}</textarea>
+      ${lab('Texto del botón principal (lleva al formulario)')}${inp('mp_cta', MP.cta_texto, '⚽ Reserva una clase de prueba')}
       <div class="grid grid-cols-2 gap-4 mt-3">
         <div><label class="block text-xs font-medium text-slate-500 mb-1">Color principal (botones)</label>
           <input id="mp_c1" type="color" value="${esc(MP.color_primario || '#d9232e')}" class="h-10 w-full rounded-lg border border-slate-300 cursor-pointer"></div>
@@ -8988,6 +8989,7 @@ window.guardarMiPagina = async () => {
   try {
     await mpUpdate({
       nombre: val('mp_nombre') || MP.nombre, lema: val('mp_lema'), descripcion: val('mp_desc'),
+      cta_texto: val('mp_cta').trim() || null,
       color_primario: val('mp_c1'), color_secundario: val('mp_c2'),
       whatsapp: val('mp_wa'), instagram: val('mp_ig'), facebook: val('mp_fb'),
       tiktok: val('mp_tk'), youtube: val('mp_yt'), fb_pixel: val('mp_px').replace(/\D/g, ''),
