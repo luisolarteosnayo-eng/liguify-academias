@@ -1075,101 +1075,24 @@ const SCREENS = {
   gerencial() {
     if (ROL !== 'admin') { el('content').innerHTML = '<p class="p-4 text-sm text-slate-400">Solo el Administrador General puede ver este panel.</p>'; return; }
     const win = GER_PERIODO === 'anterior' ? mesAnteriorWindow(HOY) : mesActualWindow(HOY);
-    const { porSede, tot } = gerPorSede(win);
-    const pctCob = pctCobranzaDe;
-    const maxBar = Math.max(...porSede.map((x) => Math.max(x.ingresos, x.gastos)), 1);
-    const fmtU2 = (u) => `<span class="${u > 0 ? 'text-emerald-600' : u < 0 ? 'text-rose-600' : 'text-slate-700'}">${u < 0 ? '−' : ''}${S0(Math.abs(u))}</span>`;
-    const barra = (label, v, color) => `
-      <div class="flex items-center gap-2 text-xs mt-1">
-        <span class="w-16 shrink-0 text-slate-400">${label}</span>
-        <div class="flex-1 bg-slate-100 rounded h-4 overflow-hidden"><div class="h-4 rounded" style="width:${Math.max(1, Math.round(v * 100 / maxBar))}%;background:${color}"></div></div>
-        <span class="w-20 shrink-0 text-right font-medium">${S0(v)}</span>
-      </div>`;
-    el('content').innerHTML = `
-      <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h2 class="text-xl font-bold">📈 Dashboard Gerencial</h2>
-        <div class="inline-flex rounded-lg ring-1 ring-slate-300 overflow-hidden text-sm">
-          <button onclick="gerSet('mes')" class="px-3 py-2 ${GER_PERIODO === 'mes' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600'}">Mes actual</button>
-          <button onclick="gerSet('anterior')" class="px-3 py-2 ${GER_PERIODO === 'anterior' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600'}">Mes anterior</button>
-        </div>
-      </div>
-      <p class="text-xs text-slate-400 mb-4">Periodo: <b>${fmtDMY(win.inicio)} al ${fmtDMY(win.fin)}</b> · resultado general y por sede</p>
-      <div class="grid gap-3 grid-cols-2 md:grid-cols-4 mb-3">
-        ${card('Ingresos', S0(tot.ingresos), 'pagos aprobados del periodo')}
-        ${card('Gastos', `<span class="text-rose-600">${S0(tot.gastos)}</span>`, 'del periodo')}
-        ${card('Utilidad operativa', fmtU2(tot.ingresos - tot.gastos), 'ingresos − gastos')}
-        ${card('Pendiente de cobro', S0(tot.porCobrar), 'saldo total por cobrar')}
-      </div>
-      <div class="grid gap-3 grid-cols-2 md:grid-cols-4 mb-6">
-        ${card('💰 Cobranza del periodo', pctCob(tot) === null ? '—' : `<span class="${pctCob(tot) >= 80 ? 'text-emerald-600' : pctCob(tot) >= 50 ? 'text-amber-600' : 'text-rose-600'}">${pctCob(tot)}%</span>`,
-          `cobrado ${S0(tot.cobradoP)} · pendiente <b class="text-rose-600">${S0(tot.pendP)}</b>`)}
-        ${card('🎈 Clases de prueba', tot.pruebas, 'en el periodo')}
-        ${card('🧒 Alumnos nuevos', `<span class="text-emerald-600">+${tot.nuevos}</span>`, 'altas del periodo')}
-        ${card('Bajas', `<span class="${tot.bajas ? 'text-rose-600' : ''}">−${tot.bajas}</span>`, 'del periodo')}
-      </div>
-      ${(() => {   // 💰 Cobros del MES por DÍA: pagos aprobados apilados por sede
-        const sedesG = sedesActivas();
-        const palette = ['#d9232e', '#171e2e', '#8b93a7', '#10b981', '#f59e0b', '#0ea5e9'];
-        const colorDe = {}; sedesG.forEach((s, i2) => { colorDe[s.id] = palette[i2 % palette.length]; });
-        const pagosWin = DB.pagos.filter((p) => p.estado === 'aprobado' && (p.fecha || '') >= win.inicio && (p.fecha || '') <= win.fin
-          && sedesG.some((s) => s.id === p.sede_id));
-        if (!pagosWin.length) return '<h3 class="mb-2 text-sm font-semibold text-slate-600">💰 Cobros del mes por día</h3><div class="mb-6 rounded-xl bg-white p-6 text-center text-sm text-slate-400 ring-1 ring-slate-200">Sin pagos aprobados en el periodo.</div>';
-        const dias = [...new Set(pagosWin.map((p) => p.fecha))].sort();
-        const monto = (dia, sid) => pagosWin.filter((p) => p.fecha === dia && p.sede_id === sid).reduce((s, p) => s + (p.total ?? p.monto ?? 0), 0);
-        const totalDia = (dia) => pagosWin.filter((p) => p.fecha === dia).reduce((s, p) => s + (p.total ?? p.monto ?? 0), 0);
-        const maxDia = Math.max(...dias.map(totalDia), 1);
-        const barW = 40, gap = 14, padL = 10, padB = 34, padT = 18, h = 200;
-        const w = padL * 2 + dias.length * (barW + gap);
-        const chartH = h - padB - padT;
-        const bars = dias.map((dia, di) => {
-          const x = padL + di * (barW + gap);
-          let y = h - padB;
-          const segs = sedesG.map((s) => {
-            const m = monto(dia, s.id);
-            if (!m) return '';
-            const segH = (m / maxDia) * chartH;
-            y -= segH;
-            return `<rect x="${x}" y="${y}" width="${barW}" height="${segH}" rx="2" fill="${colorDe[s.id]}"><title>${s.nombre_sede}: ${S0(m)}</title></rect>`;
-          }).join('');
-          const topY = (h - padB) - (totalDia(dia) / maxDia) * chartH;
-          // Día de la semana bajo la fecha (fin de semana resaltado)
-          const dow = new Date(dia + 'T12:00:00').getDay();
-          const dowTxt = ['Do', 'Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sa'][dow];
-          const finde = dow === 0 || dow === 6;
-          return `${finde ? `<rect x="${x - gap / 2}" y="${padT - 14}" width="${barW + gap}" height="${h - padT + 10}" fill="#f1f5f9" rx="3"/>` : ''}${segs}
-            <text x="${x + barW / 2}" y="${topY - 4}" text-anchor="middle" font-size="9" font-weight="700" fill="#334155">${S0(totalDia(dia)).replace('S/ ', '')}</text>
-            <text x="${x + barW / 2}" y="${h - padB + 12}" text-anchor="middle" font-size="9" fill="#64748b">${fmtDMY(dia).slice(0, 5)}</text>
-            <text x="${x + barW / 2}" y="${h - padB + 23}" text-anchor="middle" font-size="9" font-weight="${finde ? '800' : '600'}" fill="${finde ? '#d9232e' : '#94a3b8'}">${dowTxt}</text>`;
-        }).join('');
-        const leyenda = sedesG.filter((s) => pagosWin.some((p) => p.sede_id === s.id))
-          .map((s) => `<span class="inline-flex items-center gap-1.5 text-xs text-slate-600"><span class="inline-block h-3 w-3 rounded-sm" style="background:${colorDe[s.id]}"></span>${s.nombre_sede}</span>`).join('');
-        const totMes = pagosWin.reduce((s, p) => s + (p.total ?? p.monto ?? 0), 0);
-        return `
-        <h3 class="mb-2 text-sm font-semibold text-slate-600">💰 Cobros del mes por día <span class="font-normal text-xs text-slate-400">· ${dias.length} día(s) con cobros · total ${S0(totMes)}</span></h3>
-        <div class="mb-6 rounded-xl bg-white p-4 ring-1 ring-slate-200">
-          <div class="overflow-x-auto"><svg width="${w}" height="${h}" class="block">${bars}</svg></div>
-          <div class="mt-2 flex flex-wrap gap-3">${leyenda}</div>
-        </div>`;
-      })()}
-      <h3 class="mb-2 text-sm font-semibold text-slate-600">Ingresos vs gastos por sede</h3>
-      <div class="rounded-xl bg-white ring-1 ring-slate-200 px-4 py-2 mb-6">
-        ${porSede.map((x) => `
-          <div class="py-2.5 border-b border-slate-100 last:border-0">
-            <div class="text-sm font-medium text-slate-700">${x.s.nombre_sede} <span class="text-xs font-normal text-slate-400">· Utilidad ${fmtU2(x.utilidad)} · Por cobrar ${S0(x.porCobrar)}</span></div>
-            ${barra('Ingresos', x.ingresos, '#d9232e')}
-            ${barra('Gastos', x.gastos, '#171e2e')}
-            ${(() => { const p = pctCob(x); if (p === null) return '';
-              return `<div class="mt-1.5 flex items-center gap-2 text-xs">
-                <span class="w-16 shrink-0 text-slate-400">Cobranza</span>
-                <div class="h-4 flex-1 overflow-hidden rounded bg-rose-100" title="Cobrado ${S0(x.cobradoP)} · Pendiente ${S0(x.pendP)} (facturado del periodo)">
-                  <div class="h-4 rounded-l bg-emerald-500" style="width:${Math.max(2, p)}%"></div></div>
-                <span class="w-44 shrink-0 text-right"><b class="${p >= 80 ? 'text-emerald-600' : p >= 50 ? 'text-amber-600' : 'text-rose-600'}">${p}%</b>
-                  · ${S0(x.cobradoP)} <span class="text-slate-400">de</span> ${S0(x.cobradoP + x.pendP)}</span>
-              </div>`; })()}
-          </div>`).join('') || '<p class="py-3 text-sm text-slate-400">Sin sedes activas.</p>'}
-      </div>
-      <h3 class="mb-2 text-sm font-semibold text-slate-600">Detalle por sede</h3>
-      ${tablaDetalleSedes(porSede, tot)}`;
+    if (window.AcademiasDB && AcademiasDB.on) {
+      // Conectado: consolidado de TODAS las empresas donde el usuario es admin
+      // (RPC security definer; el RLS normal solo deja ver la empresa activa)
+      el('content').innerHTML = '<p class="p-6 text-sm text-slate-400">Cargando el consolidado de tus empresas…</p>';
+      AcademiasDB.sb.rpc('dash_gerencial', { p_desde: win.inicio, p_hasta: win.fin })
+        .then(({ data, error }) => {
+          if (SCREEN !== 'gerencial') return;
+          if (error) throw error;
+          renderGerencial(win, data || {});
+        })
+        .catch((e) => {
+          if (SCREEN !== 'gerencial') return;
+          el('content').innerHTML = `<div class="p-6"><p class="text-sm text-rose-600">No se pudo cargar el consolidado: ${(e && e.message) || e}</p>
+            <p class="mt-1 text-xs text-slate-400">¿Está ejecutado supabase/dash_gerencial.sql en el SQL Editor?</p></div>`;
+        });
+      return;
+    }
+    renderGerencial(win, gerDataDemo(win));
   },
 
   // 🏢 Dashboard Franquicias: alumnos vs capacidad y recaudación por sede,
@@ -1928,6 +1851,146 @@ function tablaDetalleSedes(porSede, tot) {
       `<b>${tot.pruebas}</b>`, `<b class="text-emerald-600">+${tot.nuevos}</b>`, `<b class="${tot.bajas ? 'text-rose-600' : ''}">−${tot.bajas}</b>`],
   ]);
 }
+// ---------- Dashboard Gerencial consolidado (multi-empresa) ----------
+// En conectado los datos vienen del RPC dash_gerencial (todas las empresas
+// donde el usuario es admin); en demo, gerDataDemo arma la misma estructura
+// con la empresa local. renderGerencial pinta ambos casos.
+function gerDataDemo(win) {
+  const { porSede } = gerPorSede(win);
+  const emp = DB.academia.nombre_academia;
+  const sedes = porSede.map((x) => ({ id: x.s.id, nombre: x.s.nombre_sede, empresa: emp,
+    ingresos: x.ingresos, gastos: x.gastos, por_cobrar: x.porCobrar, cobrado_p: x.cobradoP,
+    pend_p: x.pendP, nuevos: x.nuevos, pruebas: x.pruebas, bajas: x.bajas }));
+  const sedeIds = new Set(sedes.map((s) => s.id));
+  const cobros = {};
+  DB.pagos.filter((p) => p.estado === 'aprobado' && (p.fecha || '') >= win.inicio && (p.fecha || '') <= win.fin && sedeIds.has(p.sede_id))
+    .forEach((p) => { const k = p.fecha + '|' + p.sede_id; cobros[k] = (cobros[k] || 0) + (p.total ?? p.monto ?? 0); });
+  const nuevosM = {};
+  altasYPruebasDash(win, (sid) => sedeIds.has(sid)).nuevos
+    .forEach((j) => { const k = j.fecha_registro + '|' + j.sede_id; nuevosM[k] = (nuevosM[k] || 0) + 1; });
+  const desarma = (m, campo) => Object.entries(m).map(([k, v]) => { const [dia, sede_id] = k.split('|'); return { dia, sede_id, [campo]: v }; });
+  return { empresas: [{ id: 'demo', nombre: emp }], sedes,
+    cobros_dia: desarma(cobros, 'monto'), nuevos_dia: desarma(nuevosM, 'n') };
+}
+
+// Gráfico de barras apiladas por día y sede (SVG). serie = [{dia, sede_id, <campo>}]
+function gerChartDias(titulo, vacio, serie, campo, sedes, colorDe, nombreDe, esMonto) {
+  const fmtV = (v) => esMonto ? S0(v).replace('S/ ', '') : String(v);
+  const rows = (serie || []).filter((r) => sedes.some((s) => s.id === r.sede_id));
+  const head = (extra) => `<h3 class="mb-2 text-sm font-semibold text-slate-600">${titulo}${extra || ''}</h3>`;
+  if (!rows.length) return `${head()}<div class="mb-6 rounded-xl bg-white p-6 text-center text-sm text-slate-400 ring-1 ring-slate-200">${vacio}</div>`;
+  const dias = [...new Set(rows.map((r) => r.dia))].sort();
+  const val = (dia, sid) => rows.filter((r) => r.dia === dia && r.sede_id === sid).reduce((s, r) => s + (+r[campo] || 0), 0);
+  const totalDia = (dia) => rows.filter((r) => r.dia === dia).reduce((s, r) => s + (+r[campo] || 0), 0);
+  const maxDia = Math.max(...dias.map(totalDia), 1);
+  const barW = 40, gap = 14, padL = 10, padB = 34, padT = 18, h = 200;
+  const w = padL * 2 + dias.length * (barW + gap);
+  const chartH = h - padB - padT;
+  const bars = dias.map((dia, di) => {
+    const x = padL + di * (barW + gap);
+    let y = h - padB;
+    const segs = sedes.map((s) => {
+      const m = val(dia, s.id);
+      if (!m) return '';
+      const segH = (m / maxDia) * chartH;
+      y -= segH;
+      return `<rect x="${x}" y="${y}" width="${barW}" height="${segH}" rx="2" fill="${colorDe[s.id]}"><title>${nombreDe(s)}: ${esMonto ? S0(m) : m}</title></rect>`;
+    }).join('');
+    const topY = (h - padB) - (totalDia(dia) / maxDia) * chartH;
+    const dow = new Date(dia + 'T12:00:00').getDay();
+    const dowTxt = ['Do', 'Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sa'][dow];
+    const finde = dow === 0 || dow === 6;
+    return `${finde ? `<rect x="${x - gap / 2}" y="${padT - 14}" width="${barW + gap}" height="${h - padT + 10}" fill="#f1f5f9" rx="3"/>` : ''}${segs}
+      <text x="${x + barW / 2}" y="${topY - 4}" text-anchor="middle" font-size="9" font-weight="700" fill="#334155">${fmtV(totalDia(dia))}</text>
+      <text x="${x + barW / 2}" y="${h - padB + 12}" text-anchor="middle" font-size="9" fill="#64748b">${fmtDMY(dia).slice(0, 5)}</text>
+      <text x="${x + barW / 2}" y="${h - padB + 23}" text-anchor="middle" font-size="9" font-weight="${finde ? '800' : '600'}" fill="${finde ? '#d9232e' : '#94a3b8'}">${dowTxt}</text>`;
+  }).join('');
+  const leyenda = sedes.filter((s) => rows.some((r) => r.sede_id === s.id))
+    .map((s) => `<span class="inline-flex items-center gap-1.5 text-xs text-slate-600"><span class="inline-block h-3 w-3 rounded-sm" style="background:${colorDe[s.id]}"></span>${nombreDe(s)}</span>`).join('');
+  const totG = dias.reduce((s, d) => s + totalDia(d), 0);
+  return `
+    ${head(` <span class="font-normal text-xs text-slate-400">· ${dias.length} día(s) · total ${esMonto ? S0(totG) : totG}</span>`)}
+    <div class="mb-6 rounded-xl bg-white p-4 ring-1 ring-slate-200">
+      <div class="overflow-x-auto"><svg width="${w}" height="${h}" class="block">${bars}</svg></div>
+      <div class="mt-2 flex flex-wrap gap-3">${leyenda}</div>
+    </div>`;
+}
+
+function renderGerencial(win, G) {
+  const empresas = G.empresas || [];
+  const multi = empresas.length > 1;
+  const sedes = (G.sedes || []).map((x) => ({ id: x.id, nombre: x.nombre, empresa: x.empresa,
+    ingresos: +x.ingresos || 0, gastos: +x.gastos || 0, porCobrar: +x.por_cobrar || 0,
+    cobradoP: +x.cobrado_p || 0, pendP: +x.pend_p || 0, nuevos: +x.nuevos || 0,
+    pruebas: +x.pruebas || 0, bajas: +x.bajas || 0 }));
+  const tot = sedes.reduce((a, x) => { ['ingresos', 'gastos', 'porCobrar', 'cobradoP', 'pendP', 'nuevos', 'pruebas', 'bajas'].forEach((k) => { a[k] += x[k]; }); return a; },
+    { ingresos: 0, gastos: 0, porCobrar: 0, cobradoP: 0, pendP: 0, nuevos: 0, pruebas: 0, bajas: 0 });
+  const pctCob = pctCobranzaDe;
+  const fmtU2 = (u) => `<span class="${u > 0 ? 'text-emerald-600' : u < 0 ? 'text-rose-600' : 'text-slate-700'}">${u < 0 ? '−' : ''}${S0(Math.abs(u))}</span>`;
+  const nombreDe = (s) => multi ? `${s.nombre} <span class="text-slate-400">(${s.empresa})</span>` : s.nombre;
+  const palette = ['#d9232e', '#171e2e', '#8b93a7', '#10b981', '#f59e0b', '#0ea5e9', '#8b5cf6', '#ec4899'];
+  const colorDe = {}; sedes.forEach((s, i) => { colorDe[s.id] = palette[i % palette.length]; });
+  const maxBar = Math.max(...sedes.map((x) => Math.max(x.ingresos, x.gastos)), 1);
+  const barra = (label, v, color) => `
+    <div class="flex items-center gap-2 text-xs mt-1">
+      <span class="w-16 shrink-0 text-slate-400">${label}</span>
+      <div class="flex-1 bg-slate-100 rounded h-4 overflow-hidden"><div class="h-4 rounded" style="width:${Math.max(1, Math.round(v * 100 / maxBar))}%;background:${color}"></div></div>
+      <span class="w-20 shrink-0 text-right font-medium">${S0(v)}</span>
+    </div>`;
+  const fila = (x) => [multi ? `<span class="text-xs text-slate-500">${x.empresa}</span>` : null, `<b>${x.nombre}</b>`, S0(x.ingresos), S0(x.gastos), fmtU2(x.ingresos - x.gastos),
+    `<span class="text-emerald-600 font-medium">${S0(x.cobradoP)}</span>`, x.pendP ? `<span class="text-rose-600 font-medium">${S0(x.pendP)}</span>` : S0(0),
+    pctCob(x) === null ? '—' : `<b>${pctCob(x)}%</b>`, S0(x.porCobrar),
+    String(x.pruebas), `<span class="text-emerald-600 font-medium">+${x.nuevos}</span>`, x.bajas ? `<span class="text-rose-600 font-medium">−${x.bajas}</span>` : '0'].filter((c) => c !== null);
+  const filaTot = [multi ? '' : null, `<b class="text-slate-500">Total general</b>`, `<b>${S0(tot.ingresos)}</b>`, `<b>${S0(tot.gastos)}</b>`, fmtU2(tot.ingresos - tot.gastos),
+    `<b class="text-emerald-600">${S0(tot.cobradoP)}</b>`, `<b class="text-rose-600">${S0(tot.pendP)}</b>`,
+    pctCob(tot) === null ? '—' : `<b>${pctCob(tot)}%</b>`, `<b>${S0(tot.porCobrar)}</b>`,
+    `<b>${tot.pruebas}</b>`, `<b class="text-emerald-600">+${tot.nuevos}</b>`, `<b class="${tot.bajas ? 'text-rose-600' : ''}">−${tot.bajas}</b>`].filter((c) => c !== null);
+  const cols = [multi ? 'Empresa' : null, 'Sede', 'Ingresos', 'Gastos', 'Utilidad operativa', 'Cobrado (periodo)', 'Pendiente (periodo)', '% Cobranza', 'Pendiente total', '🎈 Pruebas', '🧒 Nuevos', 'Bajas'].filter((c) => c !== null);
+  el('content').innerHTML = `
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+      <h2 class="text-xl font-bold">📈 Dashboard Gerencial</h2>
+      <div class="inline-flex rounded-lg ring-1 ring-slate-300 overflow-hidden text-sm">
+        <button onclick="gerSet('mes')" class="px-3 py-2 ${GER_PERIODO === 'mes' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600'}">Mes actual</button>
+        <button onclick="gerSet('anterior')" class="px-3 py-2 ${GER_PERIODO === 'anterior' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600'}">Mes anterior</button>
+      </div>
+    </div>
+    <p class="text-xs text-slate-400 mb-4">Periodo: <b>${fmtDMY(win.inicio)} al ${fmtDMY(win.fin)}</b> · consolidado de <b>${empresas.length} empresa(s)</b> y <b>${sedes.length} sede(s)</b>${multi ? ': ' + empresas.map((e2) => e2.nombre).join(' · ') : ''}</p>
+    <div class="grid gap-3 grid-cols-2 md:grid-cols-4 mb-3">
+      ${card('Ingresos', S0(tot.ingresos), 'pagos aprobados del periodo')}
+      ${card('Gastos', `<span class="text-rose-600">${S0(tot.gastos)}</span>`, 'del periodo')}
+      ${card('Utilidad operativa', fmtU2(tot.ingresos - tot.gastos), 'ingresos − gastos')}
+      ${card('Pendiente de cobro', S0(tot.porCobrar), 'saldo total por cobrar')}
+    </div>
+    <div class="grid gap-3 grid-cols-2 md:grid-cols-4 mb-6">
+      ${card('💰 Cobranza del periodo', pctCob(tot) === null ? '—' : `<span class="${pctCob(tot) >= 80 ? 'text-emerald-600' : pctCob(tot) >= 50 ? 'text-amber-600' : 'text-rose-600'}">${pctCob(tot)}%</span>`,
+        `cobrado ${S0(tot.cobradoP)} · pendiente <b class="text-rose-600">${S0(tot.pendP)}</b>`)}
+      ${card('🎈 Clases de prueba', tot.pruebas, 'en el periodo')}
+      ${card('🧒 Alumnos nuevos', `<span class="text-emerald-600">+${tot.nuevos}</span>`, 'altas del periodo')}
+      ${card('Bajas', `<span class="${tot.bajas ? 'text-rose-600' : ''}">−${tot.bajas}</span>`, 'del periodo')}
+    </div>
+    ${gerChartDias('💰 Cobros del mes por día', 'Sin pagos aprobados en el periodo.', G.cobros_dia, 'monto', sedes, colorDe, nombreDe, true)}
+    ${gerChartDias('🧒 Inscritos nuevos por día', 'Sin altas en el periodo.', G.nuevos_dia, 'n', sedes, colorDe, nombreDe, false)}
+    <h3 class="mb-2 text-sm font-semibold text-slate-600">Ingresos vs gastos por sede</h3>
+    <div class="rounded-xl bg-white ring-1 ring-slate-200 px-4 py-2 mb-6">
+      ${sedes.map((x) => `
+        <div class="py-2.5 border-b border-slate-100 last:border-0">
+          <div class="text-sm font-medium text-slate-700">${nombreDe(x)} <span class="text-xs font-normal text-slate-400">· Utilidad ${fmtU2(x.ingresos - x.gastos)} · Por cobrar ${S0(x.porCobrar)}</span></div>
+          ${barra('Ingresos', x.ingresos, '#d9232e')}
+          ${barra('Gastos', x.gastos, '#171e2e')}
+          ${(() => { const p = pctCob(x); if (p === null) return '';
+            return `<div class="mt-1.5 flex items-center gap-2 text-xs">
+              <span class="w-16 shrink-0 text-slate-400">Cobranza</span>
+              <div class="h-4 flex-1 overflow-hidden rounded bg-rose-100" title="Cobrado ${S0(x.cobradoP)} · Pendiente ${S0(x.pendP)} (facturado del periodo)">
+                <div class="h-4 rounded-l bg-emerald-500" style="width:${Math.max(2, p)}%"></div></div>
+              <span class="w-44 shrink-0 text-right"><b class="${p >= 80 ? 'text-emerald-600' : p >= 50 ? 'text-amber-600' : 'text-rose-600'}">${p}%</b>
+                · ${S0(x.cobradoP)} <span class="text-slate-400">de</span> ${S0(x.cobradoP + x.pendP)}</span>
+            </div>`; })()}
+        </div>`).join('') || '<p class="py-3 text-sm text-slate-400">Sin sedes activas.</p>'}
+    </div>
+    <h3 class="mb-2 text-sm font-semibold text-slate-600">Detalle por sede</h3>
+    ${table(cols, [...sedes.map(fila), filaTot])}`;
+}
+
 window.dashSet = (key, val) => {
   if (key === 'sede') DASH_SEDE = val;
   else if (key === 'periodo') DASH_PERIODO = val;
