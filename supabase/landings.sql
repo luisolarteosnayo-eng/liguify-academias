@@ -51,6 +51,12 @@ alter table academias.landings add column if not exists profesores jsonb not nul
 -- Texto del botón principal (CTA) de la portada; vacío = "⚽ Reserva una clase de prueba"
 alter table academias.landings add column if not exists cta_texto text;
 
+-- Directorio de academias (liguify.com/academias): toda landing publicada sale
+-- listada salvo que la academia se oculte. El distrito va por sede dentro de
+-- sedes_pub (campo "distrito" del editor); los deportes son etiquetas del club.
+alter table academias.landings add column if not exists deportes jsonb not null default '[]';
+alter table academias.landings add column if not exists en_directorio boolean not null default true;
+
 -- Sembrar beneficios estándar en landings que aún no los editaron (editables en la app)
 update academias.landings set beneficios = '[
   {"titulo": "Metodología formativa", "texto": "Entrena con una metodología profesional por edades, desde los 4 años.", "img": ""},

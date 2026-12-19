@@ -8956,6 +8956,8 @@ function renderMiPagina() {
             <input value="${esc(s.nombre || '')}" oninput="mpSedeSet(${i},'nombre',this.value)" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"></div>
           <div><label class="block text-[11px] font-medium text-slate-500 mb-0.5">Dirección</label>
             <input value="${esc(s.direccion || '')}" oninput="mpSedeSet(${i},'direccion',this.value)" placeholder="Av. ... 123, distrito" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"></div>
+          <div><label class="block text-[11px] font-medium text-slate-500 mb-0.5">Distrito (para el directorio de Liguify)</label>
+            <input value="${esc(s.distrito || '')}" oninput="mpSedeSet(${i},'distrito',this.value)" placeholder="San Miguel" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"></div>
           <div><label class="block text-[11px] font-medium text-slate-500 mb-0.5">Horarios</label>
             <input value="${esc(s.horarios || '')}" oninput="mpSedeSet(${i},'horarios',this.value)" placeholder="Lun/Mié 4-6pm · Sáb 9-11am" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"></div>
           <div><label class="block text-[11px] font-medium text-slate-500 mb-0.5">Link de Google Maps</label>
@@ -9029,12 +9031,27 @@ function renderMiPagina() {
       </div>
       ${lab('Píxel de Facebook/Meta (ID numérico) — mide visitas y preinscripciones de tus campañas')}${inp('mp_px', MP.fb_pixel, 'solo el número del píxel')}
     </div>
+
+    <div class="rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
+      <h3 class="font-bold mb-1">Directorio de academias de Liguify</h3>
+      <p class="text-xs text-slate-400 mb-3">Si tu página está publicada, aparece en <b>liguify.com/academias</b>, donde
+        los padres buscan academia por distrito y deporte. El distrito se toma del campo Distrito de cada sede.</p>
+      <label class="flex items-center gap-2 text-sm font-medium">
+        <input id="mp_dir" type="checkbox" ${MP.en_directorio === false ? '' : 'checked'} class="h-4 w-4 accent-indigo-600">
+        Aparecer en el directorio</label>
+      <div class="mt-3 text-xs font-medium text-slate-500 mb-1.5">Deportes que enseña la academia</div>
+      <div class="flex flex-wrap gap-x-5 gap-y-2">
+        ${MP_DEPORTES_OPC.map((d, i) => `<label class="flex items-center gap-1.5 text-sm">
+          <input id="mp_dep${i}" type="checkbox" ${(Array.isArray(MP.deportes) ? MP.deportes : []).includes(d) ? 'checked' : ''} class="h-4 w-4 accent-indigo-600"> ${d}</label>`).join('')}
+      </div>
+    </div>
   </div>`;
 }
+const MP_DEPORTES_OPC = ['Fútbol', 'Vóley', 'Básquet', 'Natación', 'Tenis', 'Atletismo', 'Artes marciales'];
 window.crearMiPagina = async () => {
   const slug = (val('mp_slug_nuevo') || '').toLowerCase().replace(/[^a-z0-9-]/g, '');
   if (slug.length < 3) { toast('Escribe una dirección de al menos 3 caracteres'); return; }
-  const sedesIni = sedesActivas().map((s) => ({ nombre: s.nombre_sede, direccion: [s.direccion_linea1, s.ciudad].filter(Boolean).join(' '), horarios: '', maps_url: s.google_maps_url || '' }));
+  const sedesIni = sedesActivas().map((s) => ({ nombre: s.nombre_sede, direccion: [s.direccion_linea1, s.ciudad].filter(Boolean).join(' '), distrito: '', horarios: '', maps_url: s.google_maps_url || '' }));
   const { data, error } = await AcademiasDB.sb.from('landings')
     .insert({ academia_id: AcademiasDB.academiaId, slug, estado: 'borrador',
       nombre: DB.academia.nombre_academia, sedes_pub: sedesIni }).select().limit(1);
@@ -9061,6 +9078,8 @@ window.guardarMiPagina = async () => {
       profesores: MP_PROFES.map((p) => ({ nombre: (p.nombre || '').trim(), cargo: (p.cargo || '').trim(), texto: (p.texto || '').trim(), img: p.img || '' }))
         .filter((p) => p.nombre || p.cargo || p.img),
       sedes_pub: MP_SEDES.filter((s) => (s.nombre || '').trim()),
+      deportes: MP_DEPORTES_OPC.filter((d, i) => { const c = el('mp_dep' + i); return c && c.checked; }),
+      en_directorio: !!(el('mp_dir') && el('mp_dir').checked),
     });
     toast('💾 Página guardada' + (MP.estado === 'publicado' ? ' · los cambios ya están en vivo' : ''));
     renderMiPagina();
@@ -9159,7 +9178,7 @@ window.mpProfeQuitarImg = async (i) => {
   try { await mpUpdate({ profesores: MP_PROFES }); renderMiPagina(); }
   catch (e) { toast('No se pudo quitar: ' + (e.message || e)); }
 };
-window.mpAgregarSede = () => { MP_SEDES.push({ nombre: '', direccion: '', horarios: '', maps_url: '' }); renderMiPagina(); };
+window.mpAgregarSede = () => { MP_SEDES.push({ nombre: '', direccion: '', distrito: '', horarios: '', maps_url: '' }); renderMiPagina(); };
 window.mpQuitarSede = (i) => { MP_SEDES.splice(i, 1); renderMiPagina(); };
 
 // Los correos pegados desde WhatsApp/Excel suelen traer espacios o caracteres
