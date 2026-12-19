@@ -496,9 +496,13 @@ const MENU = [
   { id: 'asistencia',  label: 'Asistencia',    icon: '✅', roles: ['admin'] },
   { id: 'usuarios',    label: 'Usuarios',      icon: '👥', roles: ['admin','coordinador'] },
   { id: 'config',      label: 'Configuración', icon: '⚙️', roles: ['admin'] },
+  // Solo superadmin Liguify (academias.superadmins): control de TODAS las empresas
+  { id: 'panel',       label: 'Panel Liguify', icon: '🛡️', roles: ['admin'], super: true },
 ];
 
 let ROL = 'admin';
+// Superadmin Liguify: en demo visible para explorar; conectado lo decide la BD
+let ES_SUPER = !(window.AcademiasDB && window.AcademiasDB.on);
 let SCREEN = 'dashboard';
 let CONFIG_TAB = 'perfil';
 let SEDE_EDIT = null;          // id de sede en edición (o null)
@@ -651,7 +655,7 @@ const pagosSede    = () => {
 };
 
 function renderNav() {
-  el('nav').innerHTML = MENU.filter((m) => m.roles.includes(ROL)).map((m) => `
+  el('nav').innerHTML = MENU.filter((m) => m.roles.includes(ROL) && (!m.super || ES_SUPER)).map((m) => `
     <button data-screen="${m.id}"
       class="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left
              ${SCREEN === m.id ? 'bg-brand-500 text-white font-bold' : 'text-white/70 hover:bg-white/10 hover:text-white'}">
@@ -666,8 +670,8 @@ function go(screen) {
   EM_ABIERTA = false;   // navegar a cualquier pantalla cierra la cola de emisión
   const item = MENU.find((m) => m.id === screen);
   // Si la pantalla no está permitida para el rol, cae a su primera opción de menú
-  const primera = (MENU.find((m) => m.roles.includes(ROL)) || {}).id || 'dashboard';
-  SCREEN = item && item.roles.includes(ROL) ? screen : primera;
+  const primera = (MENU.find((m) => m.roles.includes(ROL) && (!m.super || ES_SUPER)) || {}).id || 'dashboard';
+  SCREEN = item && item.roles.includes(ROL) && (!item.super || ES_SUPER) ? screen : primera;
   el('pageTitle').textContent = (MENU.find((m) => m.id === SCREEN) || {}).label || '';
   renderNav();
   renderSedeSelect();   // el selector cambia de modo entre Dashboard y pantallas operativas
@@ -8746,6 +8750,30 @@ async function entrarConectado() {
     MIS_EMPRESAS = data.misEmpresas || [];
     delete DB.perfil;
     delete DB.misEmpresas;
+    // Superadmin Liguify (panel de control). Si el RPC no existe aún
+    // (panel_control.sql sin ejecutar), simplemente no es superadmin.
+    ES_SUPER = false;
+    try {
+      const { data: sup } = await AcademiasDB.sb.rpc('es_superadmin');
+      ES_SUPER = sup === true;
+    } catch (e) { /* sin panel instalado */ }
+    // Academia suspendida desde el Panel Liguify: bloquea la entrada
+    // (el superadmin sí entra, para poder reactivarla)
+    if (DB.academia.activa === false && !ES_SUPER) {
+      const scr = el('authScreen');
+      scr.classList.remove('hidden');
+      scr.innerHTML = `
+        <div class="fixed inset-0 z-50 grid place-items-center bg-slate-900 p-6">
+          <div class="w-full max-w-md rounded-2xl bg-white p-8 text-center shadow-xl">
+            <div class="text-4xl mb-3">⏸️</div>
+            <h2 class="text-lg font-bold mb-2">${DB.academia.nombre_academia || 'Tu academia'} está suspendida</h2>
+            <p class="text-sm text-slate-500 mb-5">El acceso a la plataforma está pausado.
+              Comunícate con Liguify para regularizar tu suscripción y reactivar el servicio.</p>
+            <button onclick="doLogoutAcademias()" class="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-indigo-700">Salir</button>
+          </div>
+        </div>`;
+      return;
+    }
     // Empresa activa en el sidebar; conmutador si pertenece a varias
     const eBox = el('empresaBox');
     if (eBox) {
@@ -8839,6 +8867,136 @@ async function _consumeSSO(A) {
   } catch (e) { console.warn('[SSO] no se pudo aplicar la sesión entrante:', e); }
   history.replaceState(null, '', location.pathname + location.search);   // limpiar tokens de la URL
 }
+
+// ---------- 🛡️ Panel de control Liguify (solo superadmin) ----------
+// Ve TODAS las academias del sistema (RPC security definer panel_academias):
+// plan, monto mensual, sedes, alumnos, usuarios y estado; permite editar el
+// plan y activar/suspender cada academia (panel_actualizar).
+let PANEL_DATA = [];
+SCREENS.panel = () => {
+  if (!ES_SUPER) { el('content').innerHTML = '<p class="p-6 text-sm text-slate-400">Pantalla reservada al equipo Liguify.</p>'; return; }
+  if (window.AcademiasDB && AcademiasDB.on) {
+    el('content').innerHTML = '<p class="p-6 text-sm text-slate-400">Cargando todas las academias…</p>';
+    AcademiasDB.sb.rpc('panel_academias').then(({ data, error }) => {
+      if (SCREEN !== 'panel') return;
+      if (error) {
+        el('content').innerHTML = `<p class="p-6 text-sm text-rose-600">No se pudo cargar el panel: ${error.message}<br>
+          <span class="text-slate-400">¿Está ejecutado supabase/panel_control.sql en el SQL Editor?</span></p>`;
+        return;
+      }
+      PANEL_DATA = Array.isArray(data) ? data : [];
+      renderPanel();
+    });
+  } else {
+    PANEL_DATA = [
+      { id: 'a1', nombre: 'TALES ACADEMY', activa: true, plan: 'pro', plan_monto: 250, creada: '2026-02-10', sedes: 2, alumnos: 128, usuarios: 6, landing: 'talesacademy' },
+      { id: 'a2', nombre: 'CRISTAL SURCO', activa: true, plan: 'starter', plan_monto: 150, creada: '2026-05-02', sedes: 1, alumnos: 64, usuarios: 3, landing: null },
+      { id: 'a3', nombre: 'CRISTAL SAN MIGUEL', activa: true, plan: 'starter', plan_monto: null, creada: '2026-06-15', sedes: 1, alumnos: 41, usuarios: 2, landing: null },
+      { id: 'a4', nombre: 'ACADEMIA DEMO BAJA', activa: false, plan: 'starter', plan_monto: 120, creada: '2026-03-20', sedes: 1, alumnos: 18, usuarios: 1, landing: null },
+    ];
+    renderPanel();
+  }
+};
+function renderPanel() {
+  const esc = (x) => String(x ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const activas = PANEL_DATA.filter((a) => a.activa !== false);
+  const mrr = activas.reduce((s, a) => s + (Number(a.plan_monto) || 0), 0);
+  const alumnos = PANEL_DATA.reduce((s, a) => s + (Number(a.alumnos) || 0), 0);
+  const filas = PANEL_DATA.map((a, i) => {
+    const off = a.activa === false;
+    return `
+    <tr class="border-t border-slate-100 ${off ? 'bg-slate-50 opacity-70' : ''}">
+      <td class="px-4 py-3">
+        <div class="font-semibold">${esc(a.nombre)}</div>
+        <div class="text-xs text-slate-400">desde ${a.creada ? fmtDMY(a.creada) : '—'}</div>
+      </td>
+      <td class="px-4 py-3">
+        <select id="pl_plan${i}" class="rounded-lg border border-slate-300 px-2 py-1.5 text-sm bg-white">
+          ${['starter', 'pro', 'elite'].map((p) => `<option value="${p}" ${a.plan === p ? 'selected' : ''}>${p[0].toUpperCase() + p.slice(1)}</option>`).join('')}
+        </select>
+      </td>
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <span class="text-xs text-slate-400">S/</span>
+          <input id="pl_monto${i}" type="number" min="0" step="0.01" value="${a.plan_monto ?? ''}" placeholder="0"
+            class="w-24 rounded-lg border border-slate-300 px-2 py-1.5 text-sm text-right bg-white">
+        </div>
+      </td>
+      <td class="px-4 py-3 text-center">${a.sedes ?? 0}</td>
+      <td class="px-4 py-3 text-center font-semibold">${a.alumnos ?? 0}</td>
+      <td class="px-4 py-3 text-center">${a.usuarios ?? 0}</td>
+      <td class="px-4 py-3 text-center">${a.landing
+        ? `<a href="https://liguify.com/${esc(a.landing)}" target="_blank" class="text-indigo-600 hover:underline text-xs font-medium">/${esc(a.landing)} ↗</a>`
+        : '<span class="text-xs text-slate-300">—</span>'}</td>
+      <td class="px-4 py-3 text-center">
+        <span class="inline-block rounded-full px-2.5 py-1 text-xs font-bold ${off ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}">
+          ${off ? 'Suspendida' : 'Activa'}</span>
+      </td>
+      <td class="px-4 py-3">
+        <div class="flex items-center justify-end gap-2">
+          <button onclick="panelGuardar(${i})" class="rounded-lg px-3 py-1.5 text-xs font-medium text-indigo-700 ring-1 ring-indigo-300 hover:bg-indigo-50">💾 Guardar</button>
+          <button onclick="panelToggle(${i})" class="rounded-lg px-3 py-1.5 text-xs font-medium ${off
+            ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+            : 'text-rose-700 ring-1 ring-rose-300 hover:bg-rose-50'}">${off ? '▶ Activar' : '⏸ Suspender'}</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+  el('content').innerHTML = `
+  <div class="space-y-4">
+    <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      ${card('Academias', PANEL_DATA.length, 'registradas en el sistema')}
+      ${card('Activas', activas.length, PANEL_DATA.length - activas.length ? `${PANEL_DATA.length - activas.length} suspendida(s)` : 'todas operando')}
+      ${card('Alumnos activos', alumnos, 'en todas las academias')}
+      ${card('Facturación mensual', S0(mrr), 'suma de planes de las activas')}
+    </div>
+    <div class="overflow-x-auto rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
+      <table class="w-full text-sm">
+        <thead><tr class="text-left text-xs uppercase tracking-wide text-slate-400">
+          <th class="px-4 py-3">Academia</th><th class="px-4 py-3">Plan</th><th class="px-4 py-3">S/ mensual</th>
+          <th class="px-4 py-3 text-center">Sedes</th><th class="px-4 py-3 text-center">Alumnos</th>
+          <th class="px-4 py-3 text-center">Usuarios</th><th class="px-4 py-3 text-center">Página web</th>
+          <th class="px-4 py-3 text-center">Estado</th><th class="px-4 py-3 text-right">Acciones</th>
+        </tr></thead>
+        <tbody>${filas || '<tr><td colspan="9" class="px-4 py-8 text-center text-slate-400">Sin academias registradas.</td></tr>'}</tbody>
+      </table>
+    </div>
+    <p class="text-xs text-slate-400">Suspender una academia bloquea la entrada de todos sus usuarios a la app
+      (verán un aviso para contactar a Liguify). Sus datos no se tocan y puedes reactivarla cuando quieras.</p>
+  </div>`;
+}
+async function panelPersistir(i, cambios) {
+  const a = PANEL_DATA[i];
+  if (window.AcademiasDB && AcademiasDB.on) {
+    const { error } = await AcademiasDB.sb.rpc('panel_actualizar', {
+      p_academia: a.id,
+      p_activa: cambios.activa ?? a.activa,
+      p_plan: cambios.plan ?? null,
+      p_monto: cambios.plan_monto !== undefined ? cambios.plan_monto : (a.plan_monto ?? null),
+    });
+    if (error) throw error;
+  }
+  Object.assign(a, cambios);
+}
+window.panelGuardar = async (i) => {
+  const plan = el('pl_plan' + i).value;
+  const m = parseFloat(el('pl_monto' + i).value);
+  try {
+    await panelPersistir(i, { plan, plan_monto: isNaN(m) ? null : m });
+    toast('💾 Plan actualizado');
+    renderPanel();
+  } catch (e) { toast('No se pudo guardar: ' + (e.message || e)); }
+};
+window.panelToggle = async (i) => {
+  const a = PANEL_DATA[i];
+  const activar = a.activa === false;
+  if (!activar && !confirm(`¿Suspender ${a.nombre}?\n\nSus usuarios no podrán entrar a la app hasta que la reactives. Sus datos no se tocan.`)) return;
+  try {
+    await panelPersistir(i, { activa: activar });
+    toast(activar ? `▶ ${a.nombre} reactivada` : `⏸ ${a.nombre} suspendida`);
+    renderPanel();
+  } catch (e) { toast('No se pudo cambiar el estado: ' + (e.message || e)); }
+};
 
 // ---------- 🌐 Mi página web (landing pública del club en liguify.com/{slug}) ----------
 // La tabla academias.landings NO pasa por el motor de sync: lectura y guardado
