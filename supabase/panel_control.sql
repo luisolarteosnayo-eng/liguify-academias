@@ -42,7 +42,8 @@ begin
   if not academias.es_superadmin() then
     raise exception 'Solo el panel de control de Liguify';
   end if;
-  return coalesce((select jsonb_agg(jsonb_build_object(
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
       'id',         a.id,
       'nombre',     a.nombre_academia,
       'activa',     coalesce(a.activa, true),
@@ -58,8 +59,9 @@ begin
                       where p.academia_id = a.id),
       'landing',    (select l.slug from academias.landings l
                       where l.academia_id = a.id and l.estado = 'publicado' limit 1)
-    ) order by a.nombre_academia), '[]'::jsonb)
-    from academias.academias a);
+    ) order by a.nombre_academia)
+    from academias.academias a
+  ), '[]'::jsonb);
 end $$;
 grant execute on function academias.panel_academias() to authenticated;
 
