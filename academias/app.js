@@ -1696,15 +1696,25 @@ function celdasAlumnoCobranza(d, { sub = '', acciones = '' } = {}) {
     ? '<span class="text-emerald-500">✓ perfil</span>'
     : `<button onclick="formOnboarding('${t.id}')" class="text-amber-500 underline">reclamar perfil</button>`;
   const corteVencido = d.corte && d.corte !== '9999-99-99' && d.corte < HOY;
-  const trks = DB.inscripciones.filter((i) => i.jugador_id === j.id && i.activo)
-    .map((i) => (track(i.track_id) || {}).nombre_track).filter(Boolean).join(', ') || 'sin track';
+  // Detalle por track: inicio → fin (matriculado hasta) y el último CR generado
+  const trksDet = DB.inscripciones.filter((i) => i.jugador_id === j.id && i.activo)
+    .map((i) => {
+      const tt = track(i.track_id) || {};
+      const crs = DB.cargos.filter((c) => c.inscripcion_id === i.id && c.tipo === 'CR')
+        .sort((a, b) => String(a.ciclo_fin || a.ciclo_inicio || '').localeCompare(String(b.ciclo_fin || b.ciclo_inicio || '')));
+      const ult = crs[crs.length - 1];
+      return `<div class="text-[10px] text-slate-400">🎯 ${tt.nombre_track || '(track eliminado)'} ·
+        ${i.fecha_inscripcion ? fmtDMY(i.fecha_inscripcion) : '—'} → ${i.ultima_fecha_corte ? fmtDMY(i.ultima_fecha_corte) : '<span class="text-rose-500">sin corte</span>'}
+        · últ. CR: ${ult ? (ult.ciclo_inicio || ult.ciclo_fin ? `${ult.ciclo_inicio ? fmtDMY(ult.ciclo_inicio) : '—'} → ${ult.ciclo_fin ? fmtDMY(ult.ciclo_fin) : '—'}` : (ult.periodo || '')) : '<span class="text-rose-500">sin CR</span>'}</div>`;
+    }).join('');
   const detalle = d.cs.length
     ? `<div class="space-y-0.5">${d.cs.slice(0, 3).map((c) => { const v = c.fecha_vencimiento && c.fecha_vencimiento < HOY;
         return `<div class="text-[11px] ${v ? 'text-rose-600' : 'text-slate-500'}">${c.tipo} · ${descCargo(c)} · <b>${S(d.saldoC(c))}</b>${v ? ' (vencido)' : ''}</div>`; }).join('')}
-        ${d.cs.length > 3 ? `<div class="text-[11px] text-slate-400" title="${d.cs.map((c) => `${descCargo(c)} ${S(d.saldoC(c))}`).join(' · ').replace(/"/g, '&quot;')}">+${d.cs.length - 3} cargo(s) más</div>` : ''}</div>`
+        ${d.cs.length > 3 ? `<div class="text-[11px] text-slate-400" title="${d.cs.map((c) => `${descCargo(c)} ${S(d.saldoC(c))}`).join(' · ').replace(/"/g, '&quot;')}">+${d.cs.length - 3} cargo(s) más</div>` : ''}
+        ${trksDet}</div>`
     : pros
       ? `<span class="text-[11px]">${pruebaEstado(j) === 'asistio' ? '<span class="text-emerald-600 font-medium">✓ Asistió a su clase de prueba</span>' : `<span class="text-fuchsia-600">🎈 Prueba: ${j.prueba_fecha ? fmtDMY(j.prueba_fecha) : 'sin fecha'}${j.prueba_track_id && track(j.prueba_track_id) ? ' · ' + track(j.prueba_track_id).nombre_track : ''}</span>`}</span>`
-      : `<span class="text-[11px] text-slate-400">🎯 ${trks}</span>`;
+      : `<div class="space-y-0.5">${trksDet || '<span class="text-[11px] text-slate-400">🎯 sin track</span>'}</div>`;
   return [
     `<div class="flex items-start gap-2 ${baja ? 'opacity-60' : ''}">
       ${j.foto_url ? `<img src="${j.foto_url}" class="h-8 w-8 rounded-full object-cover shrink-0">` : `<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-200 text-[11px] font-medium">${ini}</span>`}
@@ -8837,6 +8847,7 @@ async function entrarConectado() {
       if (SCREEN === 'whatsapp') renderWsp(true);
       else if (EM_ABIERTA && SCREEN === 'tesoreria') colaEmision();   // la cola de emisión no se pisa con el repintado
       else if (EV26_ABIERTA && SCREEN === 'alumnos') renderEval26();  // la evaluación de cierre tampoco
+      else if (SCREEN === 'alumnos') renderAlumnosList();   // refresca solo la lista: conserva búsqueda, filtros y scroll
       else if (SCREENS[SCREEN]) SCREENS[SCREEN]();
       wspPollPendientes();
     });
