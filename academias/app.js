@@ -1260,7 +1260,26 @@ const SCREENS = {
       </div>
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         ${ordenarPorHorario(tracksSede()).map(trackCard).join('') || '<p class="text-sm text-slate-400">Esta sede aún no tiene tracks.</p>'}
-      </div>`;
+      </div>
+      ${(() => {
+        // Tracks inactivos: sin nuevas inscripciones ni CR masivos, pero sus
+        // CR pendientes siguen visibles y cobrables en los estados de cuenta
+        const inact = DB.tracks.filter((t) => t.sede_id === SEDE_ACTUAL && t.activo === false);
+        if (!inact.length) return '';
+        const trackDeInsc = new Map(DB.inscripciones.map((i) => [i.id, i.track_id]));
+        return `<div class="mt-6">
+          <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">⏸ Tracks inactivos (${inact.length}) — no aceptan nuevos alumnos ni generan CR masivos; sus CR pendientes se cobran normal</h3>
+          <div class="flex flex-wrap gap-2">${inact.map((t) => {
+            const n = DB.inscripciones.filter((i) => i.track_id === t.id && i.activo).length;
+            const pend = DB.cargos.reduce((s, c) => s + (trackDeInsc.get(c.inscripcion_id) === t.id ? Math.max(0, c.monto - (c.pagado_monto || 0)) : 0), 0);
+            return `<div class="flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm ring-1 ring-slate-200">
+              <span class="font-medium text-slate-500">${t.nombre_track}</span>
+              <span class="text-xs text-slate-400">${n} alumno(s)${pend > 0 ? ` · <span class="text-rose-500 font-medium">${S(pend)} por cobrar</span>` : ''}</span>
+              ${puedeEliminarTrack() ? `<button onclick="toggleTrackActivo('${t.id}')" class="rounded px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-emerald-300 hover:bg-emerald-50">▶ Reactivar</button>` : ''}
+            </div>`;
+          }).join('')}</div>
+        </div>`;
+      })()}`;
   },
 
   alumnos() {
@@ -2863,7 +2882,7 @@ function fichaTracksHTML(jid) {
     return `<div class="rounded-lg ring-1 ring-slate-200 px-3 py-2 text-sm">
       <div class="flex items-center justify-between">
         <div>
-          <b>${t.nombre_track}</b> <span class="text-xs text-slate-400">${t.dias_horario || ''} · ${sede(t.sede_id).nombre_sede}</span>
+          <b>${t.nombre_track}</b>${t.activo === false ? ' <span class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700" title="El track está inactivo: sin nuevas inscripciones ni CR masivos; sus CR pendientes se cobran normal">⏸ track inactivo</span>' : ''} <span class="text-xs text-slate-400">${t.dias_horario || ''} · ${sede(t.sede_id).nombre_sede}</span>
           <div class="text-xs text-slate-400">Inicio: ${i.fecha_inscripcion ? fmtDMY(i.fecha_inscripcion) : '—'} · Últ. corte: ${ROL === 'admin'
             ? `<input type="date" value="${i.ultima_fecha_corte || ''}" onblur="editarCorteAdmin('${i.id}','${jid}',this.value)"
                 class="rounded border border-slate-300 px-1.5 py-0.5 text-xs bg-white" title="Solo Administrador: termina de digitar la fecha y sal del campo para aplicarla (el próximo CR se genera desde el día siguiente)">`
@@ -3668,8 +3687,12 @@ window.guardarPromoAlumno = (e, jid) => {
 function inscElegiblesCiclo(dia, corteIso, sedeId) {
   return DB.inscripciones.filter((i) => {
     const j = jugador(i.jugador_id);
+    const t = track(i.track_id);
+    // Track inactivo = ya no hay clases: el masivo no le genera nuevos CR
+    // (los CR manuales desde la ficha siguen disponibles, p. ej. prorrateos)
     return i.activo && i.ciclo_dia === dia && j && j.sede_id === sedeId
       && j.estado_alumno !== 'baja'
+      && t && t.activo !== false
       && i.ultima_fecha_corte && i.ultima_fecha_corte <= corteIso;
   });
 }
@@ -5944,7 +5967,10 @@ window.formEditarTrack = (tid) => {
       ${field('Costo mensual cancha (S/.)', input('f_cancha', `type="number" step="0.01" value="${esc(t.costo_mensual_cancha)}" oninput="beCalc()"`))}
       <div id="bePreview" class="rounded-lg bg-slate-50 ring-1 ring-slate-200 p-3 text-sm mb-3"></div>
       <div class="sticky bottom-0 -mx-5 md:-mx-6 -mb-5 mt-4 flex items-center justify-between gap-2 border-t border-slate-200 bg-white px-5 md:px-6 py-3">
-        ${puedeEliminarTrack() ? `<button type="button" onclick="eliminarTrack('${tid}')" class="rounded-lg px-3 py-2 text-sm text-rose-600 hover:bg-rose-50">Eliminar track</button>` : '<span></span>'}
+        ${puedeEliminarTrack() ? `<div class="flex gap-1">
+          <button type="button" onclick="toggleTrackActivo('${tid}')" class="rounded-lg px-3 py-2 text-sm text-amber-600 hover:bg-amber-50" title="Deja de aceptar inscripciones y de generar CR masivos; alumnos y CR pendientes se conservan. Reversible.">${(track(tid) || {}).activo === false ? '▶ Reactivar' : '⏸ Inactivar'}</button>
+          <button type="button" onclick="eliminarTrack('${tid}')" class="rounded-lg px-3 py-2 text-sm text-rose-600 hover:bg-rose-50" title="Además quita a todos los alumnos del track">Eliminar track</button>
+        </div>` : '<span></span>'}
         <div class="flex gap-2">
           <button type="button" onclick="closeModal()" class="rounded-lg px-4 py-2.5 text-sm text-slate-600 hover:bg-slate-100">Cancelar</button>
           <button type="submit" class="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-indigo-700">Guardar cambios</button>
@@ -5997,6 +6023,24 @@ window.tecAgregar = () => {
 function puedeEliminarTrack() {
   return ROL === 'admin' || (ROL === 'coordinador' && (!PERFIL || !PERFIL.sede_id));
 }
+// Inactivar/Reactivar track (reversible): un track inactivo no acepta nuevas
+// inscripciones ni entra al generador masivo de CR, pero conserva a sus
+// alumnos inscritos y sus CR pendientes siguen cobrándose con normalidad.
+window.toggleTrackActivo = (tid) => {
+  const t = track(tid);
+  if (!t) return;
+  if (!puedeEliminarTrack()) { toast('Solo el Coordinador General o el Administrador pueden cambiar el estado'); return; }
+  const inactivar = t.activo !== false;
+  if (inactivar) {
+    const n = DB.inscripciones.filter((i) => i.track_id === tid && i.activo).length;
+    if (!confirm(`¿Inactivar el track "${t.nombre_track}"?\n\n· Ya no aparecerá para inscribir alumnos ni en el CR masivo por ciclo.\n· ${n ? `Sus ${n} alumno(s) siguen inscritos y sus CR pendientes se cobran con normalidad.` : 'No tiene alumnos inscritos.'}\n· Es reversible: podrás reactivarlo desde la pantalla Tracks.`)) return;
+  }
+  t.activo = !inactivar;
+  closeModal();
+  TRACK_SEL = null;
+  toast(inactivar ? `⏸ Track "${t.nombre_track}" inactivado` : `▶ Track "${t.nombre_track}" reactivado`);
+  go('tracks');
+};
 window.eliminarTrack = (tid) => {
   const t = track(tid);
   if (!t) return;
