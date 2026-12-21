@@ -1264,6 +1264,7 @@ const SCREENS = {
   },
 
   alumnos() {
+    EV26_ABIERTA = false;   // volver a la lista cierra la evaluación de cierre
     el('content').innerHTML = `
       <div class="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <p class="text-sm text-slate-500"><b id="alCount">${alumnosSede().length}</b> alumnos en <b>${sede(SEDE_ACTUAL).nombre_sede}</b></p>
@@ -8835,6 +8836,7 @@ async function entrarConectado() {
       if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
       if (SCREEN === 'whatsapp') renderWsp(true);
       else if (EM_ABIERTA && SCREEN === 'tesoreria') colaEmision();   // la cola de emisión no se pisa con el repintado
+      else if (EV26_ABIERTA && SCREEN === 'alumnos') renderEval26();  // la evaluación de cierre tampoco
       else if (SCREENS[SCREEN]) SCREENS[SCREEN]();
       wspPollPendientes();
     });
@@ -8876,10 +8878,49 @@ async function _consumeSSO(A) {
 // deben desde el inicio 2027), días por pagar (asistió en diciembre sin
 // cobertura) y el CR prorrateado de diciembre (clases dictadas × mensualidad
 // ÷ clases al mes). Solo evalúa y exporta; los CR se generarán en otra fase.
-let EV26 = null;
-window.abrirEval26 = () => {
-  EV26 = EV26 || { fin: '2026-12-10', clasesDic: 3, clasesMes: 8, tracks: {}, quitadas: true, edits: {}, cont: {}, q: '' };
+let EV26 = null;          // estado de la sede abierta (apunta a EV26S[sede])
+let EV26S = {};           // cache por sede dentro de la sesión
+let EV26_ABIERTA = false; // la vista está en pantalla (el pull multiusuario no debe sacarla)
+window.abrirEval26 = async () => {
+  EV26 = EV26S[SEDE_ACTUAL];
+  const nueva = !EV26;
+  if (nueva) EV26 = EV26S[SEDE_ACTUAL] = { fin: '2026-12-10', clasesDic: 3, clasesMes: 8, tracks: {}, quitadas: true, edits: {}, cont: {}, q: '', grabado: null };
+  EV26_ABIERTA = true;
   renderEval26();
+  // Primera apertura de la sede: recuperar el avance grabado (💾 Grabar)
+  if (!nueva) return;
+  try {
+    if (window.AcademiasDB && AcademiasDB.on) {
+      const { data } = await AcademiasDB.sb.from('eval_cierre').select('datos,updated_at')
+        .eq('sede_id', SEDE_ACTUAL).eq('clave', 'cierre-2026').limit(1);
+      if (data && data[0] && data[0].datos) { Object.assign(EV26, data[0].datos); EV26.grabado = data[0].updated_at; }
+    } else {
+      const raw = localStorage.getItem('ev26-' + SEDE_ACTUAL);
+      if (raw) Object.assign(EV26, JSON.parse(raw));
+    }
+    if (EV26_ABIERTA && SCREEN === 'alumnos') renderEval26();
+  } catch (e) { /* sin avance grabado (o eval_cierre.sql sin ejecutar) */ }
+};
+// Graba el avance de la sede (parámetros, tracks, ediciones y continuidad)
+window.ev26Grabar = async () => {
+  const datos = { fin: EV26.fin, clasesDic: EV26.clasesDic, clasesMes: EV26.clasesMes,
+    quitadas: EV26.quitadas, tracks: EV26.tracks, edits: EV26.edits, cont: EV26.cont };
+  try {
+    if (window.AcademiasDB && AcademiasDB.on) {
+      const { error } = await AcademiasDB.sb.from('eval_cierre').upsert({
+        academia_id: AcademiasDB.academiaId, sede_id: SEDE_ACTUAL, clave: 'cierre-2026',
+        datos, updated_at: new Date().toISOString(),
+      }, { onConflict: 'academia_id,sede_id,clave' });
+      if (error) throw error;
+    } else {
+      localStorage.setItem('ev26-' + SEDE_ACTUAL, JSON.stringify(datos));
+    }
+    EV26.grabado = new Date().toISOString();
+    toast('💾 Avance grabado');
+    renderEval26();
+  } catch (e) {
+    toast('No se pudo grabar: ' + ((e && e.message) || e) + ' · ¿Está ejecutado supabase/eval_cierre.sql?');
+  }
 };
 const ev26dd = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000);
 // Tracks de la sede para evaluar: también los inactivos (los 2026 pueden estarlo)
@@ -8966,6 +9007,8 @@ function renderEval26() {
         <p class="text-xs text-slate-400">Hoja de trabajo: no genera cargos ni modifica nada. Edita las clases a cobrar por alumno si hay casos especiales.</p>
       </div>
       <span class="flex-1"></span>
+      ${EV26.grabado ? `<span class="text-[11px] text-slate-400">Grabado ${new Date(EV26.grabado).toLocaleString('es-PE', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>` : ''}
+      <button onclick="ev26Grabar()" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700">💾 Grabar avance</button>
       <button onclick="ev26Export()" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">⬇ Exportar a Excel</button>
     </div>
 
