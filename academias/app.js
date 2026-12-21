@@ -1268,6 +1268,7 @@ const SCREENS = {
       <div class="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <p class="text-sm text-slate-500"><b id="alCount">${alumnosSede().length}</b> alumnos en <b>${sede(SEDE_ACTUAL).nombre_sede}</b></p>
         <div class="flex flex-wrap gap-2">
+          ${(ROL === 'admin' || ROL === 'coordinador') ? '<button onclick="abrirEval26()" class="rounded-lg bg-white ring-1 ring-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">📐 Evaluación cierre 2026</button>' : ''}
           <button onclick="formClasePrueba()" class="rounded-lg bg-white ring-1 ring-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">🎈 Clase de prueba</button>
           <button onclick="formRegistroExpress()" class="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-700">+ Registro cero fricción</button>
         </div>
@@ -8867,6 +8868,185 @@ async function _consumeSSO(A) {
   } catch (e) { console.warn('[SSO] no se pudo aplicar la sesión entrante:', e); }
   history.replaceState(null, '', location.pathname + location.search);   // limpiar tokens de la URL
 }
+
+// ---------- 📐 Evaluación de cierre 2026 (hoja de trabajo, NO genera cargos) ----------
+// Cierre de año: las clases terminaron antes de que venzan las matrículas.
+// Por cada alumno de los tracks seleccionados calcula, contra la fecha de la
+// última clase: días a recuperar (pagó más allá de la última clase: se le
+// deben desde el inicio 2027), días por pagar (asistió en diciembre sin
+// cobertura) y el CR prorrateado de diciembre (clases dictadas × mensualidad
+// ÷ clases al mes). Solo evalúa y exporta; los CR se generarán en otra fase.
+let EV26 = null;
+window.abrirEval26 = () => {
+  EV26 = EV26 || { fin: '2026-12-10', clasesDic: 3, clasesMes: 8, tracks: {}, quitadas: true, edits: {}, cont: {}, q: '' };
+  renderEval26();
+};
+const ev26dd = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000);
+// Tracks de la sede para evaluar: también los inactivos (los 2026 pueden estarlo)
+const ev26Tracks = () => DB.tracks.filter((t) => t.sede_id === SEDE_ACTUAL)
+  .sort((a, b) => (a.nombre_track || '').localeCompare(b.nombre_track || '', 'es'));
+function ev26Filas() {
+  const sel = new Set(Object.keys(EV26.tracks).filter((k) => EV26.tracks[k]));
+  const filas = [];
+  DB.inscripciones.forEach((i) => {
+    if (!sel.has(i.track_id)) return;
+    if (!i.activo && !EV26.quitadas) return;
+    const j = jugador(i.jugador_id);
+    if (!j || j.estado_alumno !== 'activo') return;
+    const t = track(i.track_id) || {};
+    if (t.sede_id !== SEDE_ACTUAL) return;   // solo tracks de la sede activa
+    const precio = i.costo_mensual_personalizado != null ? +i.costo_mensual_personalizado : +(t.mensualidad_sugerida || 0);
+    const corte = i.ultima_fecha_corte || null;
+    const fin = EV26.fin, cd = +EV26.clasesDic || 0, cm = +EV26.clasesMes || 8;
+    const diasRec = corte && corte > fin ? ev26dd(fin, corte) : 0;
+    const diasPag = corte && corte < fin ? ev26dd(corte, fin) : 0;
+    // Clases a cobrar por defecto: cubierto hasta la última clase = 0; sin
+    // cobertura en todo diciembre = las dictadas; cobertura parcial = proporcional
+    const iniDic = fin.slice(0, 7) + '-01';
+    const clasesDef = !corte ? 0
+      : corte >= fin ? 0
+      : corte < iniDic ? cd
+      : Math.round(cd * ev26dd(corte, fin) / Math.max(1, ev26dd(iniDic, fin) + 1));
+    const clases = EV26.edits[i.id] != null ? EV26.edits[i.id] : clasesDef;
+    filas.push({ i, j, t, precio, corte, diasRec, diasPag, clases,
+      cr: clases * precio / Math.max(1, cm), cont: EV26.cont[i.id] || '' });
+  });
+  const q = (EV26.q || '').toLowerCase();
+  return filas
+    .filter((f) => !q || nom(f.j).toLowerCase().includes(q))
+    .sort((a, b) => (a.t.nombre_track || '').localeCompare(b.t.nombre_track || '', 'es') || nom(a.j).localeCompare(nom(b.j), 'es'));
+}
+window.ev26Param = (k, v) => { EV26[k] = (k === 'fin' || k === 'q') ? v : v; renderEval26(); };
+window.ev26Track = (tid) => { EV26.tracks[tid] = !EV26.tracks[tid]; renderEval26(); };
+window.ev26Todos = (b) => { ev26Tracks().forEach((t) => { EV26.tracks[t.id] = b; }); renderEval26(); };
+window.ev26Quitadas = () => { EV26.quitadas = !EV26.quitadas; renderEval26(); };
+window.ev26Clases = (iid, v) => { const n = parseFloat(v); EV26.edits[iid] = isNaN(n) || n < 0 ? 0 : n; renderEval26(); };
+window.ev26Cont = (iid, v) => { EV26.cont[iid] = v; renderEval26(); };
+function renderEval26() {
+  const filas = ev26Filas();
+  const totCR = filas.reduce((s, f) => s + f.cr, 0);
+  const conDeuda = filas.filter((f) => f.cr > 0).length;
+  const conSaldo = filas.filter((f) => f.diasRec > 0).length;
+  const si = filas.filter((f) => f.cont === 'si').length, no = filas.filter((f) => f.cont === 'no').length;
+  const chkT = ev26Tracks().map((t) => `
+    <label class="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium cursor-pointer ${EV26.tracks[t.id] ? 'bg-indigo-600 text-white' : 'bg-white ring-1 ring-slate-300 text-slate-600 hover:bg-slate-50'}">
+      <input type="checkbox" class="hidden" ${EV26.tracks[t.id] ? 'checked' : ''} onchange="ev26Track('${t.id}')">
+      ${t.nombre_track}${t.activo === false ? ' <span class="opacity-70">(inactivo)</span>' : ''}
+    </label>`).join('');
+  const fila = (f) => `
+    <tr class="border-t border-slate-100 ${f.i.activo ? '' : 'bg-slate-50'}">
+      <td class="px-3 py-2">
+        <button onclick="formEditarAlumno('${f.j.id}')" class="font-semibold text-left hover:text-indigo-600 hover:underline">${nom(f.j)}</button>
+        ${f.i.activo ? '' : '<span class="ml-1 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] text-slate-500">track quitado</span>'}
+        <div class="text-[10px] text-slate-400">${f.t.nombre_track || '(track eliminado)'} · cat. ${anio(f.j.fecha_nacimiento)}</div>
+      </td>
+      <td class="px-3 py-2 text-right whitespace-nowrap">${S(f.precio)}</td>
+      <td class="px-3 py-2 text-center whitespace-nowrap">${f.corte ? fmtDMY(f.corte) : '<span class="text-rose-600 text-xs font-medium">⚠ sin corte</span>'}</td>
+      <td class="px-3 py-2 text-center">${f.diasRec ? `<b class="text-emerald-700">${f.diasRec}</b>` : '<span class="text-slate-300">—</span>'}</td>
+      <td class="px-3 py-2 text-center">${f.diasPag ? `<b class="text-rose-600">${f.diasPag}</b>` : '<span class="text-slate-300">—</span>'}</td>
+      <td class="px-3 py-2 text-center">
+        <input type="number" min="0" step="0.5" value="${f.clases}" onchange="ev26Clases('${f.i.id}', this.value)"
+          class="w-16 rounded-lg border ${EV26.edits[f.i.id] != null ? 'border-indigo-400 bg-indigo-50' : 'border-slate-300'} px-2 py-1 text-sm text-center">
+      </td>
+      <td class="px-3 py-2 text-right whitespace-nowrap">${f.cr > 0 ? `<b>${S(f.cr)}</b>` : '<span class="text-slate-300">—</span>'}</td>
+      <td class="px-3 py-2 text-center">
+        <select onchange="ev26Cont('${f.i.id}', this.value)" class="rounded-lg border px-2 py-1 text-xs ${f.cont === 'si' ? 'border-emerald-400 bg-emerald-50 text-emerald-700' : f.cont === 'no' ? 'border-rose-300 bg-rose-50 text-rose-700' : 'border-slate-300 text-slate-500'}">
+          <option value="" ${f.cont === '' ? 'selected' : ''}>Por confirmar</option>
+          <option value="si" ${f.cont === 'si' ? 'selected' : ''}>Sí continúa</option>
+          <option value="no" ${f.cont === 'no' ? 'selected' : ''}>No continúa</option>
+        </select>
+      </td>
+    </tr>`;
+  el('content').innerHTML = `
+  <div class="space-y-4">
+    <div class="flex flex-wrap items-center gap-3">
+      <button onclick="SCREENS.alumnos()" class="rounded-lg bg-white ring-1 ring-slate-300 px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">← Alumnos</button>
+      <div>
+        <h2 class="font-bold">📐 Evaluación de cierre 2026 — ${sede(SEDE_ACTUAL) ? sede(SEDE_ACTUAL).nombre_sede : ''}</h2>
+        <p class="text-xs text-slate-400">Hoja de trabajo: no genera cargos ni modifica nada. Edita las clases a cobrar por alumno si hay casos especiales.</p>
+      </div>
+      <span class="flex-1"></span>
+      <button onclick="ev26Export()" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700">⬇ Exportar a Excel</button>
+    </div>
+
+    <div class="rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200 space-y-3">
+      <div class="flex flex-wrap items-end gap-4">
+        <div><label class="block text-[11px] font-medium text-slate-500 mb-0.5">Última clase 2026</label>
+          <input type="date" value="${EV26.fin}" onchange="ev26Param('fin', this.value)" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm bg-white"></div>
+        <div><label class="block text-[11px] font-medium text-slate-500 mb-0.5">Clases dictadas en diciembre</label>
+          <input type="number" min="0" value="${EV26.clasesDic}" onchange="ev26Param('clasesDic', this.value)" class="w-24 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-center"></div>
+        <div><label class="block text-[11px] font-medium text-slate-500 mb-0.5">Clases al mes (base del prorrateo)</label>
+          <input type="number" min="1" value="${EV26.clasesMes}" onchange="ev26Param('clasesMes', this.value)" class="w-24 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-center"></div>
+        <label class="flex items-center gap-1.5 text-xs text-slate-500 pb-1.5 cursor-pointer">
+          <input type="checkbox" ${EV26.quitadas ? 'checked' : ''} onchange="ev26Quitadas()" class="h-4 w-4 accent-indigo-600">
+          Incluir inscripciones ya quitadas del track</label>
+      </div>
+      <div>
+        <div class="mb-1.5 flex items-center gap-2">
+          <span class="text-[11px] font-medium text-slate-500">Tracks a evaluar (marca solo los del 2026)</span>
+          <button onclick="ev26Todos(true)" class="text-[11px] text-indigo-600 hover:underline">todos</button> ·
+          <button onclick="ev26Todos(false)" class="text-[11px] text-indigo-600 hover:underline">ninguno</button>
+        </div>
+        <div class="flex flex-wrap gap-1.5">${chkT || '<span class="text-xs text-slate-400">Esta sede no tiene tracks.</span>'}</div>
+      </div>
+    </div>
+
+    ${filas.length ? `
+    <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      ${card('Alumnos evaluados', filas.length, `${conSaldo} con días a recuperar`)}
+      ${card('Con cobro de diciembre', conDeuda, 'alumnos con CR prorrateado')}
+      ${card('Total a cobrar (dic)', S(totCR), `${EV26.clasesDic} clase(s) · base ${EV26.clasesMes}/mes`)}
+      ${card('Continuidad 2027', `${si} sí · ${no} no`, `${filas.length - si - no} por confirmar`)}
+    </div>
+    <input value="${(EV26.q || '').replace(/"/g, '&quot;')}" oninput="EV26.q = this.value; renderEval26()" placeholder="Filtrar por nombre del alumno..."
+      class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+    <div class="overflow-x-auto rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
+      <table class="w-full text-sm">
+        <thead><tr class="text-left text-xs uppercase tracking-wide text-slate-400">
+          <th class="px-3 py-2.5">Alumno · Track</th>
+          <th class="px-3 py-2.5 text-right">Mensualidad</th>
+          <th class="px-3 py-2.5 text-center" title="ultima_fecha_corte de la inscripción">Matriculado hasta</th>
+          <th class="px-3 py-2.5 text-center" title="Días pagados después de la última clase: se le deben desde el inicio 2027">Días a recuperar</th>
+          <th class="px-3 py-2.5 text-center" title="Días asistidos sin cobertura hasta la última clase">Días por pagar</th>
+          <th class="px-3 py-2.5 text-center">Clases a cobrar</th>
+          <th class="px-3 py-2.5 text-right">CR prorrateado</th>
+          <th class="px-3 py-2.5 text-center">¿Continúa 2027?</th>
+        </tr></thead>
+        <tbody>${filas.map(fila).join('')}</tbody>
+        <tfoot><tr class="border-t-2 border-slate-200 font-bold">
+          <td class="px-3 py-2.5">${filas.length} alumno(s)</td><td></td><td></td>
+          <td class="px-3 py-2.5 text-center text-emerald-700">${filas.reduce((s, f) => s + f.diasRec, 0)}</td>
+          <td class="px-3 py-2.5 text-center text-rose-600">${filas.reduce((s, f) => s + f.diasPag, 0)}</td>
+          <td></td><td class="px-3 py-2.5 text-right">${S(totCR)}</td><td></td>
+        </tr></tfoot>
+      </table>
+    </div>` : '<p class="rounded-xl bg-white p-6 text-sm text-slate-400 shadow-sm ring-1 ring-slate-200">Marca arriba los tracks que quieres evaluar.</p>'}
+  </div>`;
+}
+// Exporta la evaluación como .xls (tabla HTML: Excel la abre con columnas)
+window.ev26Export = () => {
+  const filas = ev26Filas();
+  if (!filas.length) { toast('No hay filas que exportar'); return; }
+  const esc = (x) => String(x ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const html = `<html><head><meta charset="utf-8"></head><body>
+    <h3>Evaluación de cierre 2026 · ${esc(sede(SEDE_ACTUAL) ? sede(SEDE_ACTUAL).nombre_sede : '')} · generada el ${esc(fmtDMY(HOY))}</h3>
+    <p>Última clase: ${esc(fmtDMY(EV26.fin))} · ${esc(EV26.clasesDic)} clase(s) dictadas en diciembre · base ${esc(EV26.clasesMes)} clases/mes</p>
+    <table border="1"><tr><th>Alumno</th><th>Cat.</th><th>Track</th><th>Mensualidad</th><th>Matriculado hasta</th>
+      <th>Días a recuperar</th><th>Días por pagar</th><th>Clases a cobrar</th><th>CR prorrateado</th><th>¿Continúa 2027?</th></tr>
+    ${filas.map((f) => `<tr><td>${esc(nom(f.j))}</td><td>${esc(anio(f.j.fecha_nacimiento))}</td><td>${esc(f.t.nombre_track || '')}${f.i.activo ? '' : ' (quitado)'}</td>
+      <td>${f.precio.toFixed(2)}</td><td>${f.corte ? esc(fmtDMY(f.corte)) : 'SIN CORTE'}</td>
+      <td>${f.diasRec || ''}</td><td>${f.diasPag || ''}</td><td>${f.clases || ''}</td><td>${f.cr ? f.cr.toFixed(2) : ''}</td>
+      <td>${f.cont === 'si' ? 'Sí' : f.cont === 'no' ? 'No' : 'Por confirmar'}</td></tr>`).join('')}
+    <tr><td><b>TOTAL</b></td><td></td><td></td><td></td><td></td>
+      <td><b>${filas.reduce((s, f) => s + f.diasRec, 0)}</b></td><td><b>${filas.reduce((s, f) => s + f.diasPag, 0)}</b></td><td></td>
+      <td><b>${filas.reduce((s, f) => s + f.cr, 0).toFixed(2)}</b></td><td></td></tr>
+    </table></body></html>`;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([html], { type: 'application/vnd.ms-excel' }));
+  a.download = `evaluacion_cierre_2026_${((sede(SEDE_ACTUAL) || {}).nombre_sede || 'sede').replace(/\s+/g, '_')}_${HOY}.xls`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
 
 // ---------- 🛡️ Panel de control Liguify (solo superadmin) ----------
 // Ve TODAS las academias del sistema (RPC security definer panel_academias):
