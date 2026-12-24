@@ -571,7 +571,7 @@ window.alOrdenar = (col) => {
   renderAlumnosList();
 };
 window.trkOrdenar = (col) => {
-  TRK_SORT = { col, dir: TRK_SORT.col === col ? -TRK_SORT.dir : (col === 'deuda' ? -1 : 1) };
+  TRK_SORT = { col, dir: TRK_SORT.col === col ? -TRK_SORT.dir : (col === 'deuda' || col === 'precio' ? -1 : 1) };
   renderTrackRows();
 };
 let DASH_SEDE = '';            // filtro de sede del Dashboard ('' = todas)
@@ -2650,14 +2650,15 @@ function renderTrackRows() {
   if (q) insc = insc.filter((i) => nom(jugador(i.jugador_id)).toLowerCase().includes(q));
   // Mismas columnas y datos que "Por cobrar" (alDatosCobranza: deuda de TODOS
   // sus cargos, sin filtrar por sede)
-  let rows = insc.map((i) => ({ i, d: alDatosCobranza(jugador(i.jugador_id)) }));
+  let rows = insc.map((i) => ({ i, d: alDatosCobranza(jugador(i.jugador_id)),
+    precio: +(i.costo_mensual_personalizado ?? t.mensualidad_sugerida) || 0 }));
   if (pago === 'pendiente') rows = rows.filter((r) => r.d.total > 0);
   if (pago === 'aldia') rows = rows.filter((r) => r.d.total === 0);
-  rows.sort((a, b) => alCmpDe(TRK_SORT.col)(a.d, b.d) * TRK_SORT.dir);
+  rows.sort((a, b) => (TRK_SORT.col === 'precio' ? a.precio - b.precio : alCmpDe(TRK_SORT.col)(a.d, b.d)) * TRK_SORT.dir);
 
   const th = thCobranza(TRK_SORT, 'trkOrdenar');
   el('trkDetalleRows').innerHTML = rows.length
-    ? table([th('nombre', 'Alumno'), th('cat', 'Cat.'), th('tel', 'Cel. tutor'), th('corte', 'Matriculado hasta'), th('vence', 'F. Vencimiento'), th('deuda', 'Deuda total'), th('detalle', 'Detalle de deuda'), ''],
+    ? table([th('nombre', 'Alumno'), th('cat', 'Cat.'), th('tel', 'Cel. tutor'), th('precio', 'Mensualidad'), th('corte', 'Matriculado hasta'), th('vence', 'F. Vencimiento'), th('deuda', 'Deuda total'), th('detalle', 'Detalle de deuda'), ''],
         rows.map(({ i, d }) => {
           const j = d.j;
           const efect = i.costo_mensual_personalizado ?? t.mensualidad_sugerida;
@@ -2669,7 +2670,10 @@ function renderTrackRows() {
             ${i.activo ? `<button onclick="removerInscripcion('${i.id}')" class="text-rose-600 hover:underline">Remover</button>` : ''}
           </div>`;
           // "Matriculado hasta" de la fila = el corte de ESTA inscripción
-          return celdasAlumnoCobranza({ ...d, corte: i.ultima_fecha_corte || '' }, { sub, acciones });
+          const celdas = celdasAlumnoCobranza({ ...d, corte: i.ultima_fecha_corte || '' }, { sub, acciones });
+          // Columna Mensualidad (precio efectivo de ESTE track) tras Cel. tutor
+          celdas.splice(3, 0, `<span class="whitespace-nowrap font-medium ${beca ? 'text-indigo-600' : ''}">${S(efect)}</span>${beca ? ` <span class="line-through text-slate-400 text-[10px]" title="Mensualidad sugerida del track">${S(t.mensualidad_sugerida)}</span>` : ''}`);
+          return celdas;
         }))
     : '<p class="text-sm text-slate-400 p-4">No hay jugadores que coincidan con el filtro.</p>';
   if (el('trkCount')) {
