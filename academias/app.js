@@ -478,7 +478,6 @@ function statsTorneo(t) {
 const MENU = [
   { id: 'dashboard',   label: 'Dashboard',     icon: '📊', roles: ['admin','coordinador','tesorero','operador','cobranza'] },
   { id: 'gerencial',   label: 'Gerencial',     icon: '📈', roles: ['admin'] },
-  { id: 'franquicias', label: 'Franquicias',   icon: '🏢', roles: ['admin'] },
   { id: 'tracks',      label: 'Tracks · Horarios', icon: '🎯', roles: ['admin','coordinador','operador'] },
   { id: 'prospectos',  label: 'Clases de prueba · Prospectos', icon: '🎈', roles: ['admin','coordinador','operador'] },
   { id: 'alumnos',     label: 'Alumnos',       icon: '🧒', roles: ['admin','coordinador','operador'] },
@@ -577,7 +576,6 @@ window.trkOrdenar = (col) => {
 let DASH_SEDE = '';            // filtro de sede del Dashboard ('' = todas)
 let DASH_PERIODO = 'mes';      // 'mes' (mes actual) | 'anterior' (mes anterior completo)
 let GER_PERIODO = 'mes';       // periodo del Dashboard Gerencial
-let FR_PERIODO = 'mes';        // periodo del Dashboard Franquicias
 let PC_SORT = { col: 'deuda', dir: -1 };   // orden de Por cobrar (clic en cabeceras)
 let PC_Q = '';                              // filtro de Por cobrar: nombre del alumno
 let PC_CAT = '';                            // filtro de Por cobrar: categoría ('' = todas)
@@ -1099,93 +1097,6 @@ const SCREENS = {
     renderGerencial(win, gerDataDemo(win));
   },
 
-  // 🏢 Dashboard Franquicias: alumnos vs capacidad y recaudación por sede,
-  // con el mismo detalle por sede del Gerencial
-  franquicias() {
-    if (ROL !== 'admin') { el('content').innerHTML = '<p class="p-4 text-sm text-slate-400">Solo el Administrador General puede ver este panel.</p>'; return; }
-    const win = FR_PERIODO === 'anterior' ? mesAnteriorWindow(HOY) : mesActualWindow(HOY);
-    const { porSede, tot } = gerPorSede(win);
-    // Nombre de sede en hasta 2 líneas bajo cada barra
-    const nom2 = (n) => { const w2 = String(n).split(' '); if (w2.length <= 2) return [n, '']; const mid = Math.ceil(w2.length / 2); return [w2.slice(0, mid).join(' '), w2.slice(mid).join(' ')]; };
-    const lblSede = (nombre, cx, y) => { const [l1, l2] = nom2(nombre);
-      return `<text x="${cx}" y="${y}" text-anchor="middle" font-size="9" font-weight="600" fill="#64748b">${l1}</text>
-        ${l2 ? `<text x="${cx}" y="${y + 11}" text-anchor="middle" font-size="9" font-weight="600" fill="#64748b">${l2}</text>` : ''}`; };
-
-    // 1) Alumnos por sede vs capacidad total (suma de capacidades de sus tracks)
-    const data1 = porSede.map((x) => ({ s: x.s,
-      n: DB.jugadores.filter((j) => j.sede_id === x.s.id && j.estado_alumno === 'activo').length,
-      cap: DB.tracks.filter((t) => t.sede_id === x.s.id && t.activo !== false).reduce((sm, t) => sm + (+t.capacidad_maxima || 0), 0) }))
-      .sort((a, b) => b.n - a.n);   // de más a menos alumnos activos
-    const chartAlumnos = (() => {
-      if (!data1.length) return '<p class="p-4 text-sm text-slate-400">Sin sedes activas.</p>';
-      const max1 = Math.max(...data1.map((d) => Math.max(d.cap, d.n)), 1);
-      const bw = 70, gap = 50, padL = 20, padT = 30, padB = 40, h = 250, chartH = h - padT - padB;
-      const w = padL * 2 + data1.length * (bw + gap) - gap;
-      const bars = data1.map((d, i) => {
-        const x = padL + i * (bw + gap);
-        const capH = Math.max(2, (d.cap / max1) * chartH), aH = Math.max(2, (d.n / max1) * chartH);
-        const pct = d.cap ? Math.round(d.n * 100 / d.cap) : null;
-        return `
-          <rect x="${x}" y="${h - padB - capH}" width="${bw}" height="${capH}" rx="3" fill="#e2e8f0"><title>${d.s.nombre_sede}: capacidad ${d.cap}</title></rect>
-          <rect x="${x}" y="${h - padB - aH}" width="${bw}" height="${aH}" rx="3" fill="#d9232e"><title>${d.s.nombre_sede}: ${d.n} alumno(s) activos</title></rect>
-          <text x="${x + bw / 2}" y="${h - padB - capH - 16}" text-anchor="middle" font-size="11" font-weight="800" fill="#334155">${d.n}/${d.cap}</text>
-          <text x="${x + bw / 2}" y="${h - padB - capH - 5}" text-anchor="middle" font-size="9" font-weight="700" fill="${pct === null ? '#94a3b8' : pct >= 85 ? '#059669' : pct >= 50 ? '#d97706' : '#dc2626'}">${pct === null ? 'sin tracks' : pct + '% ocupación'}</text>
-          ${lblSede(d.s.nombre_sede, x + bw / 2, h - padB + 13)}`;
-      }).join('');
-      return `<div class="overflow-x-auto"><svg width="${w}" height="${h}" class="block mx-auto">${bars}</svg></div>
-        <div class="mt-1 flex flex-wrap gap-3 text-xs text-slate-600">
-          <span class="inline-flex items-center gap-1.5"><span class="inline-block h-3 w-3 rounded-sm" style="background:#d9232e"></span>Alumnos activos</span>
-          <span class="inline-flex items-center gap-1.5"><span class="inline-block h-3 w-3 rounded-sm" style="background:#e2e8f0"></span>Capacidad total de la sede</span>
-        </div>`;
-    })();
-
-    // 2) Recaudación por sede: proyectado del mes (facturado del periodo) vs cobrado
-    const chartRecaudo = (() => {
-      if (!porSede.length) return '<p class="p-4 text-sm text-slate-400">Sin sedes activas.</p>';
-      const data2 = porSede.map((x) => ({ s: x.s, proy: x.cobradoP + x.pendP, cob: x.cobradoP }))
-        .sort((a, b) => b.cob - a.cob);   // de mayor a menor recaudación (cobrado)
-      const max2 = Math.max(...data2.map((d) => d.proy), 1);
-      const bw = 38, gi = 6, gap = 44, padL = 20, padT = 30, padB = 40, h = 250, chartH = h - padT - padB;
-      const grupo = bw * 2 + gi;
-      const w = padL * 2 + data2.length * (grupo + gap) - gap;
-      const bars = data2.map((d, i) => {
-        const x = padL + i * (grupo + gap);
-        const pH = Math.max(2, (d.proy / max2) * chartH), cH = Math.max(2, (d.cob / max2) * chartH);
-        const pct = d.proy ? Math.round(d.cob * 100 / d.proy) : null;
-        return `
-          <rect x="${x}" y="${h - padB - pH}" width="${bw}" height="${pH}" rx="3" fill="#171e2e"><title>${d.s.nombre_sede}: proyectado ${S0(d.proy)}</title></rect>
-          <rect x="${x + bw + gi}" y="${h - padB - cH}" width="${bw}" height="${cH}" rx="3" fill="#10b981"><title>${d.s.nombre_sede}: cobrado ${S0(d.cob)}</title></rect>
-          <text x="${x + bw / 2}" y="${h - padB - pH - 4}" text-anchor="middle" font-size="9" font-weight="700" fill="#334155">${S0(d.proy).replace('S/ ', '')}</text>
-          <text x="${x + bw + gi + bw / 2}" y="${h - padB - cH - 4}" text-anchor="middle" font-size="9" font-weight="700" fill="#059669">${S0(d.cob).replace('S/ ', '')}</text>
-          <text x="${x + grupo / 2}" y="${padT - 18}" text-anchor="middle" font-size="10" font-weight="800" fill="${pct === null ? '#94a3b8' : pct >= 80 ? '#059669' : pct >= 50 ? '#d97706' : '#dc2626'}">${pct === null ? '—' : pct + '%'}</text>
-          ${lblSede(d.s.nombre_sede, x + grupo / 2, h - padB + 13)}`;
-      }).join('');
-      return `<div class="overflow-x-auto"><svg width="${w}" height="${h}" class="block mx-auto">${bars}</svg></div>
-        <div class="mt-1 flex flex-wrap gap-3 text-xs text-slate-600">
-          <span class="inline-flex items-center gap-1.5"><span class="inline-block h-3 w-3 rounded-sm" style="background:#171e2e"></span>Proyectado del mes (facturado del periodo)</span>
-          <span class="inline-flex items-center gap-1.5"><span class="inline-block h-3 w-3 rounded-sm" style="background:#10b981"></span>Cobrado</span>
-        </div>`;
-    })();
-
-    el('content').innerHTML = `
-      <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h2 class="text-xl font-bold">🏢 Dashboard Franquicias</h2>
-        <div class="inline-flex rounded-lg ring-1 ring-slate-300 overflow-hidden text-sm">
-          <button onclick="frSet('mes')" class="px-3 py-2 ${FR_PERIODO === 'mes' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600'}">Mes actual</button>
-          <button onclick="frSet('anterior')" class="px-3 py-2 ${FR_PERIODO === 'anterior' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600'}">Mes anterior</button>
-        </div>
-      </div>
-      <p class="text-xs text-slate-400 mb-4">Periodo: <b>${fmtDMY(win.inicio)} al ${fmtDMY(win.fin)}</b> · comparativo entre sedes</p>
-      <h3 class="mb-2 text-sm font-semibold text-slate-600">🧒 Alumnos por sede <span class="font-normal text-xs text-slate-400">· activos hoy vs capacidad de sus tracks</span></h3>
-      <div class="mb-6 rounded-xl bg-white p-4 ring-1 ring-slate-200">${chartAlumnos}</div>
-      <h3 class="mb-2 text-sm font-semibold text-slate-600">💰 Recaudación por sede <span class="font-normal text-xs text-slate-400">· proyectado del mes vs cobrado</span></h3>
-      <div class="mb-6 rounded-xl bg-white p-4 ring-1 ring-slate-200">${chartRecaudo}</div>
-      ${porSede.map((x) => `
-        <h3 class="mb-2 text-sm font-semibold text-slate-600">📍 ${x.s.nombre_sede}</h3>
-        ${kpisFilaHTML(win, (sid) => sid === x.s.id)}`).join('')}
-      <h3 class="mb-2 text-sm font-semibold text-slate-600">Detalle por sede</h3>
-      ${tablaDetalleSedes(porSede, tot)}`;
-  },
 
   prospectos() { reporteNuevosPruebas('prueba'); },
 
@@ -1806,13 +1717,12 @@ function renderAlumnosList() {
 
 // ---------- Dashboard: control + gráfico de alumnos nuevos por día ----------
 window.gerSet = (v) => { GER_PERIODO = v; SCREENS.gerencial(); };
-window.frSet = (v) => { FR_PERIODO = v; SCREENS.franquicias(); };
 // % de cobranza del periodo (null = nada facturado)
 const pctCobranzaDe = (x) => { const base = x.cobradoP + x.pendP; return base ? Math.round(x.cobradoP * 100 / base) : null; };
-// Resultado del periodo por sede (comparten Gerencial y Franquicias)
+// Resultado del periodo por sede (demo del Gerencial)
 // Fila de 6 KPIs (% activos, recaudado, gastos, utilidad, por cobrar, nuevos)
 // para un conjunto de sedes (fil = predicado sobre sede_id). El Dashboard la
-// usa una vez (consolidado o sede seleccionada); Franquicias la repite por sede.
+// usa una vez (consolidado o sede seleccionada).
 function kpisFilaHTML(win, fil) {
   const acts = DB.jugadores.filter((j) => fil(j.sede_id) && j.estado_alumno === 'activo').length;
   const capTotal = DB.tracks.filter((t) => t.activo !== false && fil(t.sede_id))
@@ -1871,21 +1781,6 @@ function gerPorSede(win) {
     { ingresos: 0, gastos: 0, porCobrar: 0, cobradoP: 0, pendP: 0, nuevos: 0, pruebas: 0, bajas: 0 });
   return { porSede, tot };
 }
-// Tabla "Detalle por sede" (comparten Gerencial y Franquicias)
-function tablaDetalleSedes(porSede, tot) {
-  const pctCob = pctCobranzaDe;
-  const fmtU2 = (u) => `<span class="${u > 0 ? 'text-emerald-600' : u < 0 ? 'text-rose-600' : 'text-slate-700'}">${u < 0 ? '−' : ''}${S0(Math.abs(u))}</span>`;
-  return table(['Sede', 'Ingresos', 'Gastos', 'Utilidad operativa', 'Cobrado (periodo)', 'Pendiente (periodo)', '% Cobranza', 'Pendiente total', '🎈 Pruebas', '🧒 Nuevos', 'Bajas'], [
-    ...porSede.map((x) => [`<b>${x.s.nombre_sede}</b>`, S0(x.ingresos), S0(x.gastos), fmtU2(x.utilidad),
-      `<span class="text-emerald-600 font-medium">${S0(x.cobradoP)}</span>`, x.pendP ? `<span class="text-rose-600 font-medium">${S0(x.pendP)}</span>` : S0(0),
-      pctCob(x) === null ? '—' : `<b>${pctCob(x)}%</b>`, S0(x.porCobrar),
-      String(x.pruebas), `<span class="text-emerald-600 font-medium">+${x.nuevos}</span>`, x.bajas ? `<span class="text-rose-600 font-medium">−${x.bajas}</span>` : '0']),
-    [`<b class="text-slate-500">Total general</b>`, `<b>${S0(tot.ingresos)}</b>`, `<b>${S0(tot.gastos)}</b>`, fmtU2(tot.ingresos - tot.gastos),
-      `<b class="text-emerald-600">${S0(tot.cobradoP)}</b>`, `<b class="text-rose-600">${S0(tot.pendP)}</b>`,
-      pctCob(tot) === null ? '—' : `<b>${pctCob(tot)}%</b>`, `<b>${S0(tot.porCobrar)}</b>`,
-      `<b>${tot.pruebas}</b>`, `<b class="text-emerald-600">+${tot.nuevos}</b>`, `<b class="${tot.bajas ? 'text-rose-600' : ''}">−${tot.bajas}</b>`],
-  ]);
-}
 // ---------- Dashboard Gerencial consolidado (multi-empresa) ----------
 // En conectado los datos vienen del RPC dash_gerencial (todas las empresas
 // donde el usuario es admin); en demo, gerDataDemo arma la misma estructura
@@ -1895,7 +1790,11 @@ function gerDataDemo(win) {
   const emp = DB.academia.nombre_academia;
   const sedes = porSede.map((x) => ({ id: x.s.id, nombre: x.s.nombre_sede, empresa: emp,
     ingresos: x.ingresos, gastos: x.gastos, por_cobrar: x.porCobrar, cobrado_p: x.cobradoP,
-    pend_p: x.pendP, nuevos: x.nuevos, pruebas: x.pruebas, bajas: x.bajas }));
+    pend_p: x.pendP, nuevos: x.nuevos, pruebas: x.pruebas, bajas: x.bajas,
+    activos: DB.jugadores.filter((j) => j.sede_id === x.s.id && j.estado_alumno === 'activo').length,
+    capacidad: DB.tracks.filter((t) => t.sede_id === x.s.id && t.activo !== false).reduce((sm, t) => sm + (+t.capacidad_maxima || 0), 0),
+    por_aprobar: DB.pagos.filter((p) => p.estado === 'pendiente' && p.jugador_id && jugador(p.jugador_id).sede_id === x.s.id && p.fecha >= win.inicio && p.fecha <= win.fin)
+      .reduce((sm, p) => sm + (p.total ?? p.monto ?? 0), 0) }));
   const sedeIds = new Set(sedes.map((s) => s.id));
   const cobros = {};
   DB.pagos.filter((p) => p.estado === 'aprobado' && (p.fecha || '') >= win.inicio && (p.fecha || '') <= win.fin && sedeIds.has(p.sede_id))
@@ -1951,13 +1850,101 @@ function gerChartDias(titulo, vacio, serie, campo, sedes, colorDe, nombreDe, esM
     </div>`;
 }
 
+// Comparativos entre sedes (ex Dashboard Franquicias, hoy dentro del
+// Gerencial): barras de alumnos vs capacidad y de recaudación por sede.
+// Trabajan con los agregados normalizados (RPC o demo); nomPlano = nombre
+// de la sede en texto plano (con la empresa cuando hay varias).
+function gerChartsSedes(sedes, nomPlano) {
+  const nom2 = (n) => { const w2 = String(n).split(' '); if (w2.length <= 2) return [n, '']; const mid = Math.ceil(w2.length / 2); return [w2.slice(0, mid).join(' '), w2.slice(mid).join(' ')]; };
+  const lblSede = (nombre, cx, y) => { const [l1, l2] = nom2(nombre);
+    return `<text x="${cx}" y="${y}" text-anchor="middle" font-size="9" font-weight="600" fill="#64748b">${l1}</text>
+      ${l2 ? `<text x="${cx}" y="${y + 11}" text-anchor="middle" font-size="9" font-weight="600" fill="#64748b">${l2}</text>` : ''}`; };
+
+  // 1) Alumnos activos por sede vs capacidad total de sus tracks activos
+  const chartAlumnos = (() => {
+    const data1 = sedes.map((x) => ({ nombre: nomPlano(x), n: x.activos, cap: x.capacidad }))
+      .sort((a, b) => b.n - a.n);
+    if (!data1.length) return '<p class="p-4 text-sm text-slate-400">Sin sedes activas.</p>';
+    const max1 = Math.max(...data1.map((d) => Math.max(d.cap, d.n)), 1);
+    const bw = 70, gap = 50, padL = 20, padB = 40, h = 250, chartH = h - 30 - padB;
+    const w = padL * 2 + data1.length * (bw + gap) - gap;
+    const bars = data1.map((d, i) => {
+      const x = padL + i * (bw + gap);
+      const capH = Math.max(2, (d.cap / max1) * chartH), aH = Math.max(2, (d.n / max1) * chartH);
+      const pct = d.cap ? Math.round(d.n * 100 / d.cap) : null;
+      return `
+        <rect x="${x}" y="${h - padB - capH}" width="${bw}" height="${capH}" rx="3" fill="#e2e8f0"><title>${d.nombre}: capacidad ${d.cap}</title></rect>
+        <rect x="${x}" y="${h - padB - aH}" width="${bw}" height="${aH}" rx="3" fill="#d9232e"><title>${d.nombre}: ${d.n} alumno(s) activos</title></rect>
+        <text x="${x + bw / 2}" y="${h - padB - capH - 16}" text-anchor="middle" font-size="11" font-weight="800" fill="#334155">${d.n}/${d.cap}</text>
+        <text x="${x + bw / 2}" y="${h - padB - capH - 5}" text-anchor="middle" font-size="9" font-weight="700" fill="${pct === null ? '#94a3b8' : pct >= 85 ? '#059669' : pct >= 50 ? '#d97706' : '#dc2626'}">${pct === null ? 'sin tracks' : pct + '% ocupación'}</text>
+        ${lblSede(d.nombre, x + bw / 2, h - padB + 13)}`;
+    }).join('');
+    return `<div class="overflow-x-auto"><svg width="${w}" height="${h}" class="block mx-auto">${bars}</svg></div>
+      <div class="mt-1 flex flex-wrap gap-3 text-xs text-slate-600">
+        <span class="inline-flex items-center gap-1.5"><span class="inline-block h-3 w-3 rounded-sm" style="background:#d9232e"></span>Alumnos activos</span>
+        <span class="inline-flex items-center gap-1.5"><span class="inline-block h-3 w-3 rounded-sm" style="background:#e2e8f0"></span>Capacidad total de la sede</span>
+      </div>`;
+  })();
+
+  // 2) Recaudación por sede: proyectado del mes (facturado del periodo) vs cobrado
+  const chartRecaudo = (() => {
+    if (!sedes.length) return '<p class="p-4 text-sm text-slate-400">Sin sedes activas.</p>';
+    const data2 = sedes.map((x) => ({ nombre: nomPlano(x), proy: x.cobradoP + x.pendP, cob: x.cobradoP }))
+      .sort((a, b) => b.cob - a.cob);
+    const max2 = Math.max(...data2.map((d) => d.proy), 1);
+    const bw = 38, gi = 6, gap = 44, padL = 20, padT = 30, padB = 40, h = 250, chartH = h - padT - padB;
+    const grupo = bw * 2 + gi;
+    const w = padL * 2 + data2.length * (grupo + gap) - gap;
+    const bars = data2.map((d, i) => {
+      const x = padL + i * (grupo + gap);
+      const pH = Math.max(2, (d.proy / max2) * chartH), cH = Math.max(2, (d.cob / max2) * chartH);
+      const pct = d.proy ? Math.round(d.cob * 100 / d.proy) : null;
+      return `
+        <rect x="${x}" y="${h - padB - pH}" width="${bw}" height="${pH}" rx="3" fill="#171e2e"><title>${d.nombre}: proyectado ${S0(d.proy)}</title></rect>
+        <rect x="${x + bw + gi}" y="${h - padB - cH}" width="${bw}" height="${cH}" rx="3" fill="#10b981"><title>${d.nombre}: cobrado ${S0(d.cob)}</title></rect>
+        <text x="${x + bw / 2}" y="${h - padB - pH - 4}" text-anchor="middle" font-size="9" font-weight="700" fill="#334155">${S0(d.proy).replace('S/ ', '')}</text>
+        <text x="${x + bw + gi + bw / 2}" y="${h - padB - cH - 4}" text-anchor="middle" font-size="9" font-weight="700" fill="#059669">${S0(d.cob).replace('S/ ', '')}</text>
+        <text x="${x + grupo / 2}" y="${padT - 18}" text-anchor="middle" font-size="10" font-weight="800" fill="${pct === null ? '#94a3b8' : pct >= 80 ? '#059669' : pct >= 50 ? '#d97706' : '#dc2626'}">${pct === null ? '—' : pct + '%'}</text>
+        ${lblSede(d.nombre, x + grupo / 2, h - padB + 13)}`;
+    }).join('');
+    return `<div class="overflow-x-auto"><svg width="${w}" height="${h}" class="block mx-auto">${bars}</svg></div>
+      <div class="mt-1 flex flex-wrap gap-3 text-xs text-slate-600">
+        <span class="inline-flex items-center gap-1.5"><span class="inline-block h-3 w-3 rounded-sm" style="background:#171e2e"></span>Proyectado del mes (facturado del periodo)</span>
+        <span class="inline-flex items-center gap-1.5"><span class="inline-block h-3 w-3 rounded-sm" style="background:#10b981"></span>Cobrado</span>
+      </div>`;
+  })();
+
+  return `
+    <h3 class="mb-2 text-sm font-semibold text-slate-600">🧒 Alumnos por sede <span class="font-normal text-xs text-slate-400">· activos hoy vs capacidad de sus tracks</span></h3>
+    <div class="mb-6 rounded-xl bg-white p-4 ring-1 ring-slate-200">${chartAlumnos}</div>
+    <h3 class="mb-2 text-sm font-semibold text-slate-600">💰 Recaudación por sede <span class="font-normal text-xs text-slate-400">· proyectado del mes vs cobrado</span></h3>
+    <div class="mb-6 rounded-xl bg-white p-4 ring-1 ring-slate-200">${chartRecaudo}</div>`;
+}
+
+// Fila de 6 KPIs de una sede (ex Franquicias), desde los agregados del RPC/demo
+function kpisSedeGer(x) {
+  const pct = x.capacidad ? Math.round(x.activos * 100 / x.capacidad) : 0;
+  const cls = pct >= 80 ? 'text-emerald-600' : pct >= 50 ? 'text-amber-600' : 'text-rose-600';
+  const uti = x.ingresos - x.gastos;
+  return `
+  <div class="grid gap-3 grid-cols-2 md:grid-cols-3 lg:grid-cols-6 mb-6">
+    ${card('% Alumnos activos', `<span class="${cls}">${pct}%</span>`, `${x.activos} activos de ${x.capacidad} cupos`)}
+    ${card('Recaudado', S0(x.ingresos), x.porAprobar > 0 ? `+ <b class="text-amber-600">${S0(x.porAprobar)}</b> por aprobar` : 'pagos del periodo')}
+    ${card('Gastos', `<span class="text-rose-600">${S0(x.gastos)}</span>`, 'del periodo')}
+    ${card('Utilidad', `<span class="${uti > 0 ? 'text-emerald-600' : uti < 0 ? 'text-rose-600' : 'text-slate-700'}">${uti < 0 ? '−' : ''}${S0(Math.abs(uti))}</span>`, 'recaudado − gastos')}
+    ${card('Por cobrar', S0(x.porCobrar), 'pendiente total · sin bajas')}
+    ${card('Alumnos nuevos', `<span class="text-emerald-600">+${x.nuevos}</span>`, 'en el periodo')}
+  </div>`;
+}
+
 function renderGerencial(win, G) {
   const empresas = G.empresas || [];
   const multi = empresas.length > 1;
   const sedes = (G.sedes || []).map((x) => ({ id: x.id, nombre: x.nombre, empresa: x.empresa,
     ingresos: +x.ingresos || 0, gastos: +x.gastos || 0, porCobrar: +x.por_cobrar || 0,
     cobradoP: +x.cobrado_p || 0, pendP: +x.pend_p || 0, nuevos: +x.nuevos || 0,
-    pruebas: +x.pruebas || 0, bajas: +x.bajas || 0 }));
+    pruebas: +x.pruebas || 0, bajas: +x.bajas || 0,
+    activos: +x.activos || 0, capacidad: +x.capacidad || 0, porAprobar: +x.por_aprobar || 0 }));
   const tot = sedes.reduce((a, x) => { ['ingresos', 'gastos', 'porCobrar', 'cobradoP', 'pendP', 'nuevos', 'pruebas', 'bajas'].forEach((k) => { a[k] += x[k]; }); return a; },
     { ingresos: 0, gastos: 0, porCobrar: 0, cobradoP: 0, pendP: 0, nuevos: 0, pruebas: 0, bajas: 0 });
   const pctCob = pctCobranzaDe;
@@ -2005,6 +1992,10 @@ function renderGerencial(win, G) {
     </div>
     ${gerChartDias('💰 Cobros del mes por día', 'Sin pagos aprobados en el periodo.', G.cobros_dia, 'monto', sedes, colorDe, nombreDe, true)}
     ${gerChartDias('🧒 Inscritos nuevos por día', 'Sin altas en el periodo.', G.nuevos_dia, 'n', sedes, colorDe, nombreDe, false)}
+    ${gerChartsSedes(sedes, (s) => multi ? `${s.nombre} (${s.empresa})` : s.nombre)}
+    ${sedes.map((x) => `
+      <h3 class="mb-2 text-sm font-semibold text-slate-600">📍 ${nombreDe(x)}</h3>
+      ${kpisSedeGer(x)}`).join('')}
     <h3 class="mb-2 text-sm font-semibold text-slate-600">Ingresos vs gastos por sede</h3>
     <div class="rounded-xl bg-white ring-1 ring-slate-200 px-4 py-2 mb-6">
       ${sedes.map((x) => `

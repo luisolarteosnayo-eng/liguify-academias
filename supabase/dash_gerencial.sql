@@ -119,6 +119,27 @@ begin
   ),
   nuevos_dia as (
     select sede_id, fecha_registro dia, count(*) n from nuevos group by 1, 2
+  ),
+  -- Para los comparativos entre sedes (ex Dashboard Franquicias):
+  -- alumnos activos hoy, capacidad total de sus tracks activos y
+  -- pagos del periodo aun pendientes de aprobar
+  activos as (
+    select sede_id, count(*) n from jug where estado_alumno = 'activo' group by 1
+  ),
+  capacidad as (
+    select t.sede_id, sum(coalesce(t.capacidad_maxima, 0)) cap
+    from academias.tracks t
+    join mis_sedes s on s.id = t.sede_id
+    where t.activo is not false
+    group by 1
+  ),
+  por_aprobar as (
+    select coalesce(pg.sede_id, j.sede_id) sede_id, sum(pg.monto) m
+    from academias.pagos pg
+    left join jug j on j.id = pg.jugador_id
+    where pg.estado = 'pendiente' and pg.fecha between p_desde and p_hasta
+      and coalesce(pg.sede_id, j.sede_id) in (select id from mis_sedes)
+    group by 1
   )
   select jsonb_build_object(
     'empresas', (select coalesce(jsonb_agg(jsonb_build_object(
@@ -129,7 +150,9 @@ begin
         'ingresos', coalesce(i.m, 0), 'gastos', coalesce(g.m, 0),
         'por_cobrar', coalesce(x.m, 0),
         'cobrado_p', coalesce(cb.cobrado, 0), 'pend_p', coalesce(cb.pend, 0),
-        'nuevos', coalesce(nv.n, 0), 'pruebas', coalesce(pr.n, 0), 'bajas', coalesce(bj.n, 0)
+        'nuevos', coalesce(nv.n, 0), 'pruebas', coalesce(pr.n, 0), 'bajas', coalesce(bj.n, 0),
+        'activos', coalesce(ac.n, 0), 'capacidad', coalesce(cp.cap, 0),
+        'por_aprobar', coalesce(pa.m, 0)
       ) order by s.nombre_academia, s.nombre_sede), '[]'::jsonb)
       from mis_sedes s
       left join ingresos i on i.sede_id = s.id
@@ -138,7 +161,10 @@ begin
       left join cobranza cb on cb.sede_id = s.id
       left join (select sede_id, count(*) n from nuevos group by 1) nv on nv.sede_id = s.id
       left join pruebas pr on pr.sede_id = s.id
-      left join bajas bj on bj.sede_id = s.id),
+      left join bajas bj on bj.sede_id = s.id
+      left join activos ac on ac.sede_id = s.id
+      left join capacidad cp on cp.sede_id = s.id
+      left join por_aprobar pa on pa.sede_id = s.id),
     'cobros_dia', (select coalesce(jsonb_agg(jsonb_build_object(
         'dia', dia, 'sede_id', sede_id, 'monto', monto) order by dia), '[]'::jsonb) from cobros_dia),
     'nuevos_dia', (select coalesce(jsonb_agg(jsonb_build_object(
