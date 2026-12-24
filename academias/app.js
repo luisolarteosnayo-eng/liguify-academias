@@ -1949,7 +1949,11 @@ function renderGerencial(win, G) {
     { ingresos: 0, gastos: 0, porCobrar: 0, cobradoP: 0, pendP: 0, nuevos: 0, pruebas: 0, bajas: 0 });
   const pctCob = pctCobranzaDe;
   const fmtU2 = (u) => `<span class="${u > 0 ? 'text-emerald-600' : u < 0 ? 'text-rose-600' : 'text-slate-700'}">${u < 0 ? '−' : ''}${S0(Math.abs(u))}</span>`;
-  const nombreDe = (s) => multi ? `${s.nombre} <span class="text-slate-400">(${s.empresa})</span>` : s.nombre;
+  // La empresa se muestra solo si el nombre de la sede no la contiene ya
+  // (evita "Tales Academy - Surco (TALES ACADEMY)")
+  const empRedund = (s) => !multi || String(s.nombre).toLowerCase().includes(String(s.empresa || '').toLowerCase());
+  const nombreDe = (s) => empRedund(s) ? s.nombre : `${s.nombre} <span class="text-slate-400">(${s.empresa})</span>`;
+  const nomPlano = (s) => empRedund(s) ? s.nombre : `${s.nombre} (${s.empresa})`;
   const palette = ['#d9232e', '#171e2e', '#8b93a7', '#10b981', '#f59e0b', '#0ea5e9', '#8b5cf6', '#ec4899'];
   const colorDe = {}; sedes.forEach((s, i) => { colorDe[s.id] = palette[i % palette.length]; });
   const maxBar = Math.max(...sedes.map((x) => Math.max(x.ingresos, x.gastos)), 1);
@@ -1992,7 +1996,7 @@ function renderGerencial(win, G) {
     </div>
     ${gerChartDias('💰 Cobros del mes por día', 'Sin pagos aprobados en el periodo.', G.cobros_dia, 'monto', sedes, colorDe, nombreDe, true)}
     ${gerChartDias('🧒 Inscritos nuevos por día', 'Sin altas en el periodo.', G.nuevos_dia, 'n', sedes, colorDe, nombreDe, false)}
-    ${gerChartsSedes(sedes, (s) => multi ? `${s.nombre} (${s.empresa})` : s.nombre)}
+    ${gerChartsSedes(sedes, nomPlano)}
     ${sedes.map((x) => `
       <h3 class="mb-2 text-sm font-semibold text-slate-600">📍 ${nombreDe(x)}</h3>
       ${kpisSedeGer(x)}`).join('')}
